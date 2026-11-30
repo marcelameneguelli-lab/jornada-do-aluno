@@ -105,6 +105,16 @@
   /* ── Provas no polo (colunas da base líquida, como no EngajaVR) ── */
   const T = (t) => (t === 'avs' ? 'AVS' : 'AV');
   const ead = (r) => txt(r.MODALIDADE_PP_PC || r.MODALIDADE).toUpperCase() === 'EAD';
+  /* Disciplinas com prova no polo. A base Ímpar traz QTD_ELEGIVEL_AV_POLO / QTD_ELEGIVEL_AVS_POLO;
+     a base Par vem sem essas colunas: aí vale ELEGIVEL_AV_DISC_ONLINE / _PRES (1 = tem prova) e a quantidade de disciplinas. */
+  const qtdD = (v) => { const n = parseFloat(String(v == null ? '' : v).replace(',', '.')); return isNaN(n) ? 0 : n; };
+  function qtdPolo(r, t) {
+    const k = `QTD_ELEGIVEL_${T(t)}_POLO`;
+    if (r[k] != null && String(r[k]).trim() !== '') return num(r[k]);
+    const online = sim(r[`ELEGIVEL_${T(t)}_DISC_ONLINE`]), pres = sim(r[`ELEGIVEL_${T(t)}_DISC_PRES`]);
+    if (!online && !pres) return 0;
+    return Math.max(1, (online ? qtdD(r.QTD_DISCIPLINA_EAD) : 0) + (pres ? qtdD(r.QTD_DISCIPLINA_PRES) : 0));
+  }
   const NOME_SIT = { falta: 'Falta agendar', faltou: 'Faltou', agendou: 'Agendou', fez: 'Fez as provas', na: 'Sem informação' };
   function sitProva(r, t) {
     const st = txt(r[`STATUS_AGEND_${T(t)}`]).toUpperCase();
@@ -118,7 +128,7 @@
      "MAIS DE 3": se o aluno ainda não agendou nenhuma (adesão 0%), é o total de disciplinas no polo. */
   function faltaNum(r, t) {
     if (sitProva(r, t) !== 'falta') return 0;
-    const st = txt(r[`STATUS_AGEND_${T(t)}`]).toUpperCase(), qtd = num(r[`QTD_ELEGIVEL_${T(t)}_POLO`]);
+    const st = txt(r[`STATUS_AGEND_${T(t)}`]).toUpperCase(), qtd = qtdPolo(r, t);
     const nada = txt(r[`ADESAO_${T(t)}_DISC_ONLINE_POLO`]) === '0%';
     if (st.indexOf('MAIS DE') >= 0) return nada && qtd > 3 ? qtd : 4;
     const m = st.match(/(\d+)\s+DISCIPLINA/);
@@ -200,12 +210,12 @@
     provas: {
       nome: 'Provas', icone: '📝', historicoEngajamento: true,
       subtitulo: 'Alunos com AV ou AVS no polo: agendamento e acompanhamento',
-      elegivel: (r) => num(r.QTD_ELEGIVEL_AV_POLO) > 0 || num(r.QTD_ELEGIVEL_AVS_POLO) > 0,
+      elegivel: (r) => qtdPolo(r, 'av') > 0 || qtdPolo(r, 'avs') > 0,
       // como no sistema antigo: a tela mostra AV ou AVS (Tipo de prova)
-      seletor: { rotulo: 'Prova', opcoes: [['av', 'AV no polo'], ['avs', 'AVS no polo']], filtra: (r, t) => num(r[`QTD_ELEGIVEL_${T(t)}_POLO`]) > 0 },
+      seletor: { rotulo: 'Prova', opcoes: [['av', 'AV no polo'], ['avs', 'AVS no polo']], filtra: (r, t) => qtdPolo(r, t) > 0 },
       rotuloTotal: 'Total elegíveis',
       colunas: [
-        { t: 'Disciplinas no polo', v: (r, c) => { const p = num(r[`QTD_ELEGIVEL_${T(c.tipo)}_POLO`]), casa = num(r[`QTD_ELEGIVEL_${T(c.tipo)}_CASA`]); return (p || '') + (casa ? ` (+${casa} em casa)` : ''); } },
+        { t: 'Disciplinas no polo', v: (r, c) => { const p = qtdPolo(r, c.tipo), casa = num(r[`QTD_ELEGIVEL_${T(c.tipo)}_CASA`]); return (p || '') + (casa ? ` (+${casa} em casa)` : ''); } },
         { t: 'Situação', html: true, v: (r, c) => { const s = sitProva(r, c.tipo); return `<span class="sit ${s}">${NOME_SIT[s]}</span>`; } },
         { t: 'Falta agendar', v: (r, c) => faltaTexto(r, c.tipo) },
         { t: 'Adesão', v: (r, c) => txt(r[`ADESAO_${T(c.tipo)}_DISC_ONLINE_POLO`]).replace('N/A', '') },
@@ -221,7 +231,7 @@
       lote: {
         assunto: 'Agendamento de provas no polo',
         resultado: 'Mensagem enviada (provas)',
-        vars: (r, c) => ({ prova: T(c.tipo), disciplinas: String(faltaNum(r, c.tipo) || num(r[`QTD_ELEGIVEL_${T(c.tipo)}_POLO`]) || ''), data: dataAA(isoProva(r)) }),
+        vars: (r, c) => ({ prova: T(c.tipo), disciplinas: String(faltaNum(r, c.tipo) || qtdPolo(r, c.tipo) || ''), data: dataAA(isoProva(r)) }),
         modelos: {
           WhatsApp: (c) => `Olá, {nome}! Aqui é {atendente}, da Secretaria Acadêmica da Estácio Volta Redonda.\nVocê ainda precisa agendar {disciplinas} disciplina(s) da ${T(c.tipo)} no polo. Agende pelo SIA o quanto antes para garantir data e horário.\nQualquer dúvida, é só responder esta mensagem.`,
           'E-mail': (c) => `Olá, {nome}!\n\nIdentificamos que você ainda precisa agendar {disciplinas} disciplina(s) da ${T(c.tipo)} no polo, no curso {curso}. Faça o agendamento pelo SIA o quanto antes para garantir data e horário.\n\nEstamos à disposição.\n{atendente}\nSecretaria Acadêmica · Estácio Volta Redonda`,
@@ -241,7 +251,7 @@
       filtroData: { t: 'Próxima prova', v: (r) => isoProva(r) },
       dashboardExtra: (L, esc, barras, c) => {
         const bloco = (t) => {
-          const el = L.filter((r) => num(r[`QTD_ELEGIVEL_${T(t)}_POLO`]) > 0);
+          const el = L.filter((r) => qtdPolo(r, t) > 0);
           const por = { falta: 0, faltou: 0, agendou: 0, fez: 0, na: 0 }; let disc = 0, semAc = 0;
           el.forEach((r) => { const s = sitProva(r, t); por[s]++; if (s === 'falta') { disc += faltaNum(r, t); if (!c.ultimo(r)) semAc++; } });
           const pctOk = el.length ? ((por.agendou + por.fez) / el.length * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '0';
@@ -259,7 +269,7 @@
         const dias = []; for (let i = 0; i < 14; i++) dias.push(emDias(i));
         const porDia = {}; dias.forEach((d) => { porDia[dataAA(d)] = 0; });
         L.forEach((r) => { const d = isoProva(r); if (d && porDia[dataAA(d)] != null) porDia[dataAA(d)]++; });
-        const faltaTipo = L.filter((r) => c.tipo && num(r[`QTD_ELEGIVEL_${T(c.tipo)}_POLO`]) > 0 && sitProva(r, c.tipo) === 'falta');
+        const faltaTipo = L.filter((r) => c.tipo && qtdPolo(r, c.tipo) > 0 && sitProva(r, c.tipo) === 'falta');
         const topCursos = contarPor(faltaTipo, (r) => txt(r.NOM_CURSO));
         const top = {}; Object.keys(topCursos).sort((a, b) => topCursos[b] - topCursos[a]).slice(0, 10).forEach((k) => { top[k] = topCursos[k]; });
         return `<div class="duas">${bloco('av')}${bloco('avs')}</div>
