@@ -8,13 +8,15 @@ sh.appendRow(['Marcela','marques.marcela@estacio.br','admin','todos','sim']);
 sh.appendRow(['Yasmin','yasmin@estacio.br','coordenador','renovacao','sim']);
 sh.appendRow(['Felipe','felipe@estacio.br','atendente','renovacao','sim']);
 sh.appendRow(['Alice','alice@estacio.br','apoio','formandos','sim']);
+sh.appendRow(['Pedro Apoio','pedro@estacio.br','apoio','renovacao','sim']);
 g.gerarSenhas();
 const login=(email,linha,nova)=>{ const p=sh.d[linha-1][6]; const e=post({acao:'nucleo.entrar',email,senha:p}); return post({acao:'nucleo.trocar_senha',token:e.token,atual:p,nova}).token; };
 const tM=login('marques.marcela@estacio.br',2,'Senha2026a'), tY=login('yasmin@estacio.br',3,'Senha2026b'), tF=login('felipe@estacio.br',4,'Senha2026c'), tA=login('alice@estacio.br',5,'Senha2026d');
+const tP=login('pedro@estacio.br',6,'Senha2026p'); // perfil Apoio: não importa bases (atendente pode, desde 25/11/2026)
 t('configurar a planilha da Renovação cria as abas', ()=>{ g.renovacao_configurarPlanilha(); ['Acionamentos','Envios','Atendentes','Configuracoes','Log','Acessos'].forEach(a=>assert(g._ss.getSheetByName(a),a)); });
 t('ping responde pelo sistema', ()=>{ const r=post({acao:'renovacao.ping',token:tF}); assert(r.ok!==false, JSON.stringify(r)); });
 const alunos=[1,2,3].map(i=>({id:'A'+i, nome:'Aluno '+i, matricula:'20250100000'+i, curso:'Direito', modalidade:'Presencial', ciclo:'2026.1', status:'pendente', periodo:'3'}));
-t('atendente não importa base (regra original de perfil)', ()=>{ const r=post({acao:'renovacao.importar_alunos',token:tF,alunos,ciclo:'2026.1'}); assert.equal(r.ok,false); assert.equal(r.permissao,false); });
+t('perfil Apoio não importa base', ()=>{ const r=post({acao:'renovacao.importar_alunos',token:tP,alunos,ciclo:'2026.1'}); assert.equal(r.ok,false); assert.equal(r.permissao,false); });
 t('coordenador importa a base do ciclo 2026.1', ()=>{ const r=post({acao:'renovacao.importar_alunos',token:tY,alunos,ciclo:'2026.1'}); assert(r.ok, JSON.stringify(r)); });
 t('carregar alunos devolve os 3 do ciclo', ()=>{ const r=post({acao:'renovacao.carregar_alunos',token:tF,ciclo:'2026.1'}); assert(r.ok, JSON.stringify(r).slice(0,200)); assert.equal(r.alunos.length,3); });
 t('acionamento fica no nome de quem está logado', ()=>{ const r=post({acao:'renovacao.salvar_acionamento',token:tF,acionamento:{id:'ac1',alunoId:'A1',nomeAluno:'Aluno 1',colab:'Outra Pessoa',tipo:'WhatsApp',obs:'teste',ciclo:'2026.1',data:'20/11/2026',hora:'15:00'}}); assert(r.ok, JSON.stringify(r));

@@ -756,13 +756,15 @@ function Renovacao_() {
         // Grava como TEXTO: sem isso a planilha converte "2026.4" em data e
         // "20/10/2026" em outro formato, e o acionamento some dos filtros de quem lê depois.
         const linha = aba.getLastRow() + 1;
-        aba.getRange(linha, 1, 1, 15).setNumberFormat('@');
+        wppGarantirColuna_(aba, 16);
+        const numeroWpp = /whats|wpp|zap/i.test(String(ac.tipo || '')) ? wppIdValido_(ac.numero_wpp) : '';
+        aba.getRange(linha, 1, 1, 16).setNumberFormat('@');
         aba.getRange(linha, 13).setNumberFormat('0');
-        aba.getRange(linha, 1, 1, 15).setValues([[
+        aba.getRange(linha, 1, 1, 16).setValues([[
           idStr, String(ac.alunoId), ac.nomeAluno || '', ac.colab || '', ac.tipo || '', ac.obs || '',
           ac.fuData || '', ac.fuTipo || '', ac.fuData ? 'Agendado' : 'OK', ac.stAl || '',
           Utilities.formatDate(agora, tzScript(), 'dd/MM/yyyy'), Utilities.formatDate(agora, tzScript(), 'HH:mm:ss'), tsAgora,
-          ac.fuPara || ac.colab || '', ciclo,
+          ac.fuPara || ac.colab || '', ciclo, numeroWpp,
         ]]);
         log('ACIONAMENTO', `${ac.tipo} · aluno ${ac.alunoId} · ciclo ${ciclo || '?'}`, ac.colab);
         return { ok: true, id: idStr, ts: tsAgora };

@@ -146,6 +146,58 @@ s=troca(s,"""    .catch(function(err){ fim(false, '✗ Falha ao enviar para o se
       conferir(18);
     });
 }""")
+# 6c. número do WhatsApp da SSA nos acionamentos (registro na ficha, envio por modelo e envio em lote).
+#     Só aparece quando o canal é WhatsApp e há números cadastrados; obrigatório nesse caso.
+s=troca(s,'<script src="../../nucleo/api.js"></script>\n<script>\n/* Jornada do Aluno: login','<script src="../../nucleo/api.js"></script>\n<script src="../../nucleo/wpp.js?v=1.10.0"></script>\n<script>\n/* Jornada do Aluno: login')
+s=troca(s,"""      <select id="tipo-ac"><option>WhatsApp</option><option>Ligação</option><option>E-mail</option><option>Presencial</option></select>
+    </div>""","""      <select id="tipo-ac" onchange="window._campoWppRenov&&window._campoWppRenov.atualizar()"><option>WhatsApp</option><option>Ligação</option><option>E-mail</option><option>Presencial</option></select>
+      <div id="ac-wpp" style="display:none;margin-top:8px"></div>
+    </div>""")
+s=troca(s,"""  abModal('m-aluno');
+}
+
+function formatarCpf""","""  if (window.Wpp) window._campoWppRenov = Wpp.campo(document.getElementById('ac-wpp'), { canal: function () { return (document.getElementById('tipo-ac') || {}).value || ''; }, estiloSelect: 'width:100%;margin-top:4px', estiloLabel: 'display:block;font-size:12px;font-weight:600' });
+  abModal('m-aluno');
+}
+
+function formatarCpf""")
+s=troca(s,"""  if(!obs) {
+    if(obsEl) { obsEl.classList.add('obs-required'); obsEl.focus(); }""","""  var _erroWpp = window._campoWppRenov ? window._campoWppRenov.validar() : '';
+  if(_erroWpp) { mostrarToast('&#9888;️ ' + _erroWpp); window._salvandoAcionamento = false; return; }
+  if(!obs) {
+    if(obsEl) { obsEl.classList.add('obs-required'); obsEl.focus(); }""")
+s=troca(s,"""  const novoAc = {id:_tsAc, alunoId:a.id, nomeAluno:a.nome||'', tipo, colab, obs:obsFinal, objecao, objecaoDet, fuData, fuTipo,""","""  const novoAc = {id:_tsAc, alunoId:a.id, nomeAluno:a.nome||'', tipo, colab, obs:obsFinal, objecao, objecaoDet, fuData, fuTipo,
+    numero_wpp: window._campoWppRenov ? window._campoWppRenov.valor() : '',""")
+s=troca(s,"""${canal==='wpp'?`<div style="background:#E8FBF0;border:1px solid #25D366;border-radius:8px;padding:11px;font-size:13px">""","""<div class="fg" id="envio-wpp" style="display:none"></div>
+${canal==='wpp'?`<div style="background:#E8FBF0;border:1px solid #25D366;border-radius:8px;padding:11px;font-size:13px">""")
+s=troca(s,"""  abModal('m-envio');
+}""","""  if (window.Wpp) window._campoWppEnvio = Wpp.campo(document.getElementById('envio-wpp'), { canal: function () { return envioCtx.canal === 'wpp' ? 'WhatsApp' : envioCtx.canal; }, estiloSelect: 'width:100%;margin-top:4px', estiloLabel: 'display:block;font-size:12px;font-weight:600' });
+  abModal('m-envio');
+}""")
+s=troca(s,"""  const destManual = document.getElementById('dest-manual')?.value || '';""","""  var _erroWppEnv = window._campoWppEnvio ? window._campoWppEnvio.validar() : '';
+  if(_erroWppEnv) { mostrarToast('&#9888;️ ' + _erroWppEnv); return; }
+  const destManual = document.getElementById('dest-manual')?.value || '';""")
+s=troca(s,"""    fuData:'', fuTipo:'', fuStatus:'OK', stAl:a.status, _ts:_ts+1 };""","""    fuData:'', fuTipo:'', fuStatus:'OK', stAl:a.status, _ts:_ts+1, numero_wpp: canal==='wpp' && window._campoWppEnvio ? window._campoWppEnvio.valor() : '' };""")
+s=troca(s,"""  </select>
+</div>
+${c==='email' ? `<div class="fg" style="margin-top:10px">""","""  </select>
+</div>
+<div class="fg" id="lote-wpp" style="margin-top:10px;display:none"></div>
+${c==='email' ? `<div class="fg" style="margin-top:10px">""")
+s=troca(s,"""  var sel = document.getElementById('lote-tpl');
+  if(LOTE.preset) {""","""  if (window.Wpp) window._campoWppLote = Wpp.campo(document.getElementById('lote-wpp'), { canal: function () { return LOTE.canal === 'wpp' ? 'WhatsApp' : LOTE.canal; }, rotulo: 'Número do WhatsApp da SSA (vale para o lote todo)', estiloSelect: 'width:100%;margin-top:4px', estiloLabel: 'display:block;font-size:12px;font-weight:700' });
+  var sel = document.getElementById('lote-tpl');
+  if(LOTE.preset) {""")
+s=troca(s,"""  if(!r.validos.length) { mostrarToast('&#9888;️ Nenhum aluno para receber.'); return; }
+  var selTpl = document.getElementById('lote-tpl');""","""  if(!r.validos.length) { mostrarToast('&#9888;️ Nenhum aluno para receber.'); return; }
+  var _erroWppLote = window._campoWppLote ? window._campoWppLote.validar() : '';
+  if(_erroWppLote) { mostrarToast('&#9888;️ ' + _erroWppLote); return; }
+  LOTE.numero_wpp = window._campoWppLote ? window._campoWppLote.valor() : '';
+  var selTpl = document.getElementById('lote-tpl');""")
+s=troca(s,"""    fuData:'', fuTipo:'', fuStatus:'OK', stAl:a.status, _ts:Date.now() };
+  ACIONAMENTOS.push(ac); pushAcionamentoGAS(ac);""","""    fuData:'', fuTipo:'', fuStatus:'OK', stAl:a.status, _ts:Date.now(), numero_wpp: canal==='wpp' ? (LOTE.numero_wpp || '') : '' };
+  ACIONAMENTOS.push(ac); pushAcionamentoGAS(ac);""")
+
 # 7. service worker é o da Jornada
 s=troca(s,"// ═══ PWA — registrar o Service Worker (permite instalar como app) ═══\nif('serviceWorker' in navigator) {","// ═══ PWA: o service worker é o da Jornada (tela base) ═══\nif(false) {")
 os.makedirs(os.path.join(RAIZ,'app/modulos/renovacao'),exist_ok=True)

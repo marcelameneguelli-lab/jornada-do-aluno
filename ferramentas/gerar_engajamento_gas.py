@@ -182,5 +182,91 @@ for _velha in ["""      var sh = getOrCreate('Acionamentos',
 # bloqueios curtos: se um processo demorado segurar o bloqueio, segue em vez de dar "Tempo limite do bloqueio"
 out = re.sub(r"(?:const|var) lock = LockService\.getScriptLock\(\);\s*\n(\s*)lock\.waitLock\((\d+)\);", r"var lock = bloqueio_(\2);", out)
 
+# ── Jornada: Ímpar e Par não se misturam no histórico (1.9.1) ──
+def _tr(a, b, n=1):
+    global out
+    assert out.count(a) == n, ('engajamento', a[:60], out.count(a)); out = out.replace(a, b)
+_tr("""            primario[mat].forEach(function(a) {
+              var k = a.id||(a.datetime+a.atend);""", """            primario[mat].forEach(function(a) {
+              if (a && a.base && a.base !== base) return; // acionamento de outra base (gravado por engano) não aparece aqui
+              var k = a.id||(a.datetime+a.atend);""")
+_tr("""          var mat = String(obj['matricula'] || obj['COD_MATRICULA'] || '');
+          if (!mat) continue;
+          if (!hist[mat]) hist[mat] = [];
+          hist[mat].push({""", """          var mat = String(obj['matricula'] || obj['COD_MATRICULA'] || '');
+          if (!mat) continue;
+          if (String(obj['base'] || 'impar') !== base) continue; // só a base pedida
+          if (!hist[mat]) hist[mat] = [];
+          hist[mat].push({""")
+_tr("""      var base = data.base || 'impar';
+      storeSet('HistoryJSON_' + base, JSON.stringify(data.history));
+      // Reconstruir planilha
+      var sh = getOrCreate('Acionamentos',
+        ['datetime','matricula','atendente','canal','motivo','obs','base','nps','id']);
+      var lastRow = sh.getLastRow();
+      if (lastRow > 1) sh.deleteRows(2, lastRow - 1);
+      Object.entries(data.history).forEach(function(entry) {
+        var mat = entry[0], arr = entry[1];
+        arr.forEach(function(a) {
+          sh.appendRow([a.datetime||'', mat, a.atend||'', a.canal||'',
+                        a.motivo||'', a.obs||'', a.base||base, a.nps||'', a.id||'']);
+        });
+      });
+      return { ok: true };""", """      var base = data.base || 'impar';
+      // só os acionamentos desta base (nunca grava os de outra base no histórico desta)
+      var hist = {};
+      Object.keys(data.history).forEach(function(mat) {
+        var arr = (data.history[mat] || []).filter(function(a) { return a && (!a.base || a.base === base); });
+        if (arr.length) hist[mat] = arr;
+      });
+      storeSet('HistoryJSON_' + base, JSON.stringify(hist));
+      // Reconstruir a planilha só nas linhas desta base (as das outras bases ficam como estão), de uma vez
+      var sh = getOrCreate('Acionamentos',
+        ['datetime','matricula','atendente','canal','motivo','obs','base','nps','id','numero_wpp']);
+      wppGarantirColuna_(sh, 10);
+      var lastRow = sh.getLastRow();
+      var outras = lastRow > 1 ? sh.getRange(2, 1, lastRow - 1, 10).getValues().filter(function(r) { return String(r[6] || 'impar') !== base; }) : [];
+      var novas = [];
+      Object.keys(hist).forEach(function(mat) {
+        hist[mat].forEach(function(a) {
+          novas.push([a.datetime||'', mat, a.atend||'', a.canal||'', a.motivo||'', a.obs||'', base, a.nps||'', a.id||'', a.numero_wpp||'']);
+        });
+      });
+      var todas = outras.concat(novas);
+      if (lastRow > 1) sh.getRange(2, 1, lastRow - 1, 10).clearContent();
+      if (todas.length) sh.getRange(2, 1, todas.length, 10).setValues(todas);
+      return { ok: true };""")
+# ── Jornada: número do WhatsApp da SSA (numero_wpp), sempre a última coluna da aba Acionamentos ──
+_tr("""['datetime','matricula','atendente','canal','motivo','obs','base','nps','id']); } catch (eAba)""",
+    """['datetime','matricula','atendente','canal','motivo','obs','base','nps','id','numero_wpp']); wppGarantirColuna_(sh, 10); } catch (eAba)""", 2)
+_tr("""        matricula: body.matricula || '',
+        base:     base
+      };""", """        matricula: body.matricula || '',
+        base:     base,
+        numero_wpp: /whats|wpp|zap/i.test(String(body.canal || body.tipo || '')) ? wppIdValido_(body.numero_wpp) : ''
+      };""")
+_tr("""      sh.appendRow([entry.datetime, entry.matricula, entry.atend, entry.canal,
+                    entry.motivo, entry.obs, entry.base, entry.nps, entry.id]);""", """      sh.appendRow([entry.datetime, entry.matricula, entry.atend, entry.canal,
+                    entry.motivo, entry.obs, entry.base, entry.nps, entry.id, entry.numero_wpp]);""")
+_tr("""      entries.forEach(function(e) {
+      try {
+        sh.appendRow([e.datetime||'', e.matricula||'', e.atend||'',
+                      e.canal||'', e.motivo||'', e.obs||'', e.base||base, e.nps||'', e.id||'']);""", """      var _wppLote = wppIdValido_(data.numero_wpp);
+      entries.forEach(function(e) {
+        e.numero_wpp = /whats|wpp|zap/i.test(String(e.canal || e.tipo || '')) ? (wppIdValido_(e.numero_wpp) || _wppLote) : '';
+      try {
+        sh.appendRow([e.datetime||'', e.matricula||'', e.atend||'',
+                      e.canal||'', e.motivo||'', e.obs||'', e.base||base, e.nps||'', e.id||'', e.numero_wpp]);""")
+_tr("""            nps:      String(r[7] || ''),
+            nps_tipo: '',
+            matricula: mat,
+            base:     rowBase
+          };""", """            nps:      String(r[7] || ''),
+            nps_tipo: '',
+            matricula: mat,
+            base:     rowBase,
+            numero_wpp: String(r[9] || '')
+          };""")
+_tr("""            nps_tipo:'', matricula:mat, base:String(r[6]||'impar') };""", """            nps_tipo:'', matricula:mat, base:String(r[6]||'impar'), numero_wpp:String(r[9]||'') };""")
 open(os.path.join(RAIZ,'gas/12_Engajamento.gs'),'w',encoding='utf8').write(out)
 print('ok', len(casos),'ações;', n_ss,'acessos à planilha;', n_p,'usos de propriedades isolados')

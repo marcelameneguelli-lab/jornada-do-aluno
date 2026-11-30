@@ -91,7 +91,7 @@ function processar_(acao, d) {
 /** Ações do núcleo (login, usuários, informações gerais). */
 function Modulo_nucleo() {
   return {
-    acoes: Object.assign(acoesGestao_(), {
+    acoes: Object.assign(acoesGestao_(), acoesWpp_(), {
       ping:            () => ({ ok: true, nome: NOME_SISTEMA }),
       entrar:          (d) => entrar_(d),
       sessao:          (d, eu) => ({ ok: true }),
@@ -103,6 +103,6 @@ function Modulo_nucleo() {
       migrar_engajavr: (d, eu) => migrarEngajaVR_(d.url, eu),
     }),
     admin: ['usuarios_listar', 'usuario_salvar', 'usuario_senha', 'relatorio_previa', 'relatorio_enviar', 'relatorio_ativar', 'historico_engajavr', 'migrar_engajavr'],
-    gestao: ['bases_resumo'],
+    gestao: ['bases_resumo'].concat(ACOES_WPP_GESTAO),
   };
 }

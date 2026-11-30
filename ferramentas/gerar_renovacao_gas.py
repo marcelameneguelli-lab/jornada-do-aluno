@@ -114,5 +114,21 @@ out = out.replace(_v, """    function carregarAtendentes() {
 # bloqueios curtos: se um processo demorado segurar o bloqueio, segue em vez de dar "Tempo limite do bloqueio"
 out = re.sub(r"(?:const|var) lock = LockService\.getScriptLock\(\);\s*\n(\s*)lock\.waitLock\((\d+)\);", r"var lock = bloqueio_(\2);", out)
 
+# ── Jornada: número do WhatsApp da SSA (numero_wpp), coluna 16 da aba Acionamentos (sempre a última) ──
+def _tr(a, b, n=1):
+    global out
+    assert out.count(a) == n, ('renovacao', a[:60], out.count(a)); out = out.replace(a, b)
+_tr("""        const linha = aba.getLastRow() + 1;
+        aba.getRange(linha, 1, 1, 15).setNumberFormat('@');
+        aba.getRange(linha, 13).setNumberFormat('0');
+        aba.getRange(linha, 1, 1, 15).setValues([[""", """        const linha = aba.getLastRow() + 1;
+        wppGarantirColuna_(aba, 16);
+        const numeroWpp = /whats|wpp|zap/i.test(String(ac.tipo || '')) ? wppIdValido_(ac.numero_wpp) : '';
+        aba.getRange(linha, 1, 1, 16).setNumberFormat('@');
+        aba.getRange(linha, 13).setNumberFormat('0');
+        aba.getRange(linha, 1, 1, 16).setValues([[""")
+_tr("""          ac.fuPara || ac.colab || '', ciclo,
+        ]]);""", """          ac.fuPara || ac.colab || '', ciclo, numeroWpp,
+        ]]);""")
 open(os.path.join(RAIZ,'gas/11_Renovacao.gs'),'w',encoding='utf8').write(out)
 print('ok', n,'usos de propriedades isolados;', len(acoes),'ações')

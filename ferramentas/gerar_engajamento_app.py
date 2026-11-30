@@ -280,6 +280,82 @@ s=troca(s,"""        entries.forEach(a => {
           if (!gasIds.has(k)) {""")
 s=troca(s,"""    const frSync = await gasCall('getFollowups', { base: ACTIVE_BASE });""","""    const frSync = _trocouBase() ? null : await gasCall('getFollowups', { base: _baseSync });
     if (_trocouBase()) { if (dot) dot.className = 'sync-dot'; return; }""")
+# 4d. número do WhatsApp da SSA nos acionamentos (individual, lote e disparo financeiro).
+#     Só aparece quando o canal é WhatsApp e há números cadastrados; obrigatório nesse caso.
+s=troca(s,'<script src="../../nucleo/situacao.js?v=1.9.0"></script>','<script src="../../nucleo/situacao.js?v=1.9.0"></script>\n  <script src="../../nucleo/wpp.js?v=1.10.0"></script>')
+s=troca(s,"""            <option value="SMS">📱 SMS</option>
+          </select>
+        </div>
+      </div>
+      <div id="msg-preview-area\"""","""            <option value="SMS">📱 SMS</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" id="m-wpp" style="display:none;margin:4px 0 10px"></div>
+      <div id="msg-preview-area\"""")
+s=troca(s,"""  document.getElementById('m-tipo').value = '';""","""  document.getElementById('m-tipo').value = '';
+  if (window.Wpp) window._campoWppEng = Wpp.campo(document.getElementById('m-wpp'), { canal: function () { return document.getElementById('m-tipo').value; }, estiloSelect: 'width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;background:var(--surface);margin-top:4px', estiloLabel: 'display:block;font-size:12px;font-weight:600' });""")
+s=troca(s,"""function updateMsgPreview() {
+  const canal = document.getElementById('m-tipo').value;""","""function updateMsgPreview() {
+  if (window._campoWppEng) window._campoWppEng.atualizar();
+  const canal = document.getElementById('m-tipo').value;""")
+s=troca(s,"""  if (!obs)   { showModalErro('Preencha as observações do atendimento — é obrigatório.'); document.getElementById('m-obs').focus(); return; }""","""  if (!obs)   { showModalErro('Preencha as observações do atendimento — é obrigatório.'); document.getElementById('m-obs').focus(); return; }
+  var _erroWpp = window._campoWppEng ? window._campoWppEng.validar() : '';
+  if (_erroWpp) { showModalErro(_erroWpp); return; }""")
+s=troca(s,"""    matricula: CURRENT_MAT,
+    nomeAluno: _r0.NOM_ALUNO || '',
+    base: ACTIVE_BASE
+  };""","""    matricula: CURRENT_MAT,
+    nomeAluno: _r0.NOM_ALUNO || '',
+    base: ACTIVE_BASE,
+    numero_wpp: window._campoWppEng ? window._campoWppEng.valor() : ''
+  };""")
+s=troca(s,"""          <input type="text" id="lote-obs" placeholder="Ex: Disparo em lote — campanha maio/2026">
+        </div>""","""          <input type="text" id="lote-obs" placeholder="Ex: Disparo em lote — campanha maio/2026">
+        </div>
+        <div class="lote-field" id="lote-wpp" style="margin-top:10px;display:none"></div>""")
+s=troca(s,"""function abrirLoteModal(titulo) {""","""function abrirLoteModal(titulo) {
+  if (window.Wpp) window._campoWppLote = Wpp.campo(document.getElementById('lote-wpp'), { canal: function () { return _LOTE_CANAL; }, rotulo: 'Número do WhatsApp da SSA (vale para o lote todo)', estiloSelect: 'width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;background:var(--surface);margin-top:4px' });""")
+s=troca(s,"""  atualizarPreviewLote();
+}
+
+function aplicarModeloLote() {""","""  atualizarPreviewLote();
+  if (window._campoWppLote) window._campoWppLote.atualizar();
+}
+
+function aplicarModeloLote() {""")
+s=troca(s,"""  if (!canal)  { resEl.className='lote-result err'; resEl.style.display='block'; resEl.textContent='Selecione o canal.'; return; }""","""  if (!canal)  { resEl.className='lote-result err'; resEl.style.display='block'; resEl.textContent='Selecione o canal.'; return; }
+  var _erroWppLote = window._campoWppLote ? window._campoWppLote.validar() : '';
+  if (_erroWppLote) { resEl.className='lote-result err'; resEl.style.display='block'; resEl.textContent=_erroWppLote; return; }
+  var _numeroWppLote = window._campoWppLote ? window._campoWppLote.valor() : '';""")
+s=troca(s,"""      matricula: r.COD_MATRICULA,
+      base: ACTIVE_BASE
+    };
+    HISTORY[r.COD_MATRICULA].push(entry);
+    loteEntries.push(entry);""","""      matricula: r.COD_MATRICULA,
+      base: ACTIVE_BASE,
+      numero_wpp: /whats/i.test(canal) ? _numeroWppLote : ''
+    };
+    HISTORY[r.COD_MATRICULA].push(entry);
+    loteEntries.push(entry);""")
+s=troca(s,"""              <option value="WhatsApp">💬 WhatsApp</option>
+            </select>
+          </div>""","""              <option value="WhatsApp">💬 WhatsApp</option>
+            </select>
+            <div id="fin-wpp" style="display:none;margin-top:6px"></div>
+          </div>""")
+s=troca(s,"""function atualizarTemplateFin() {""","""function _wppFin() {
+  if (window.Wpp && !window._campoWppFin) window._campoWppFin = Wpp.campo(document.getElementById('fin-wpp'), { canal: function () { return (document.getElementById('fin-canal-sel') || {}).value || ''; }, rotulo: 'Número do WhatsApp da SSA', estiloSelect: 'width:100%;margin-top:4px', classeSelect: 'search-input', estiloLabel: 'display:block;font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase' });
+  if (window._campoWppFin) window._campoWppFin.atualizar();
+}
+function atualizarTemplateFin() {
+  _wppFin();""")
+s=troca(s,"""  if (!tpl)   { showToast('Digite a mensagem antes de disparar.'); return; }""","""  if (!tpl)   { showToast('Digite a mensagem antes de disparar.'); return; }
+  _wppFin();
+  var _erroWppFin = window._campoWppFin ? window._campoWppFin.validar() : '';
+  if (_erroWppFin) { showToast(_erroWppFin); return; }
+  var _numeroWppFin = window._campoWppFin ? window._campoWppFin.valor() : '';""")
+s=troca(s,"""      return { COD_MATRICULA: r.COD_MATRICULA, NOM_ALUNO: r.NOM_ALUNO, canal: canal,""","""      return { COD_MATRICULA: r.COD_MATRICULA, NOM_ALUNO: r.NOM_ALUNO, canal: canal, numero_wpp: /whats/i.test(canal) ? _numeroWppFin : '',""")
 # 5. service worker é o da Jornada
 s=troca(s,"if ('serviceWorker' in navigator && location.protocol === 'https:') {","if (false) { // Jornada: service worker único na tela base")
 os.makedirs(os.path.join(RAIZ,'app/modulos/engajamento'),exist_ok=True)

@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap">
 <script src="../../nucleo/config.js"></script>
 <script src="../../nucleo/api.js"></script>
+<script src="../../nucleo/wpp.js?v=1.10.0"></script>
 <script>/* Jornada: login e avisos ficam na tela base */ window.App = (window.parent && window.parent !== window) ? window.parent.App : null;</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
@@ -1154,6 +1155,7 @@ textarea.d-input{resize:vertical;min-height:56px;line-height:1.45;}
             </select></div>
           <div class="d-field"><label for="c-retorno">Retorno do aluno</label><input id="c-retorno" class="d-input" placeholder="Ex.: vai enviar até sexta"></div>
         </div>
+        <div id="c-wpp" class="d-field" style="margin-top:10px"></div>
         <div class="d-field" style="margin-top:10px"><label for="c-resumo">O que foi feito ou combinado *</label><textarea id="c-resumo" class="d-input" placeholder="Ex.: informei que falta o histórico do ensino médio; certidão não é aceita"></textarea></div>
         <div class="d-grid" style="margin-top:10px">
           <div class="d-field"><label for="c-prox">Próximo passo</label><input id="c-prox" class="d-input" placeholder="Ex.: conferir se postou no Digitaliza"></div>
@@ -4211,6 +4213,7 @@ function openDrawer(id){
   drawerId = id;
   ['c-retorno','c-resumo','c-prox','c-prazo'].forEach(i => document.getElementById(i).value='');
   document.getElementById('c-canal').selectedIndex = 0;
+  if (window.Wpp) { const cc = document.getElementById('c-canal'); window._campoWpp = Wpp.campo(document.getElementById('c-wpp'), { canal: () => cc.value, classeSelect: 'd-input', estiloSelect: 'margin-top:4px' }); cc.onchange = window._campoWpp.atualizar; }
   document.getElementById('drawer').hidden = false;
   refreshDrawer(true);
   document.querySelector('#drawer .drawer').scrollTop = 0;
@@ -4331,7 +4334,7 @@ function renderDrawerTimeline(s){
     const when = fmtDateTime(it.ts);
     if (it.kind === 'contact') {
       return `<div class="tl-item contact"><span class="tl-dot"></span><div>
-        <div class="tl-head"><strong>${esc(it.who||'Equipe')}</strong>, ${esc(it.canal||'contato')}, ${when}</div>
+        <div class="tl-head"><strong>${esc(it.who||'Equipe')}</strong>, ${esc(it.canal||'contato')}${it.numero_wpp && window.Wpp ? ' (' + esc(Wpp.nome(it.numero_wpp)) + ')' : ''}, ${when}</div>
         <div class="tl-text">${esc(it.resumo||'')}</div>
         ${it.retorno?`<div class="tl-sub">Retorno do aluno: ${esc(it.retorno)}</div>`:''}
         ${it.prox?`<div class="tl-next">Próximo passo: ${esc(it.prox)}${it.prazo?' até '+fmtDate(it.prazo):''}</div>`:''}
@@ -4350,9 +4353,12 @@ async function saveContact(){
   const s = students.get(drawerId); if (!s) return;
   const resumo = document.getElementById('c-resumo').value.trim();
   if (!resumo) { showToast('Descreva o que foi feito ou combinado'); document.getElementById('c-resumo').focus(); return; }
+  const erroWpp = window._campoWpp ? window._campoWpp.validar() : '';
+  if (erroWpp) { showToast(erroWpp); return; }
   const c = {
     ts: Date.now(), who: currentUser, sid: s.id, sname: s.nome||s.id,
     canal: document.getElementById('c-canal').value,
+    numero_wpp: window._campoWpp ? window._campoWpp.valor() : '',
     resumo, retorno: document.getElementById('c-retorno').value.trim(),
     prox: document.getElementById('c-prox').value.trim(),
     prazo: document.getElementById('c-prazo').value || '',

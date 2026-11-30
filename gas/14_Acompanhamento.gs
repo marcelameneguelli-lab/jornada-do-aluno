@@ -5,12 +5,12 @@
  *
  * Planilha: PLANILHAS.<sistema> (vazio = planilha Central). Abas criadas sozinhas:
  *   acomp_<sistema>: id | matricula | base | aluno | atendente | canal | resultado | obs |
- *                    fu_data | fu_status | criado | atualizado | quem_atualizou
+ *                    fu_data | fu_status | criado | atualizado | quem_atualizou | numero_wpp
  *   ficha_<sistema>: matricula | dados (json) | atualizado | quem
  */
 
 const CAB_ACOMP = ['id', 'matricula', 'base', 'aluno', 'atendente', 'canal', 'resultado', 'obs',
-  'fu_data', 'fu_status', 'criado', 'atualizado', 'quem_atualizou'];
+  'fu_data', 'fu_status', 'criado', 'atualizado', 'quem_atualizou', 'numero_wpp']; // numero_wpp: sempre a última (24_Whatsapp)
 const CAB_FICHA = ['matricula', 'dados', 'atualizado', 'quem'];
 const BASES_ENGAJAMENTO = ['impar', 'par', 'ct'];
 
@@ -54,6 +54,7 @@ function regDeLinha_(l) {
   o.fu_data = o.fu_data ? String(o.fu_data).slice(0, 10) : '';
   o.id = String(o.id); o.matricula = String(o.matricula);
   o.criado = Number(o.criado) || 0; o.atualizado = Number(o.atualizado) || 0;
+  o.numero_wpp = String(o.numero_wpp || '');
   return o;
 }
 
@@ -89,9 +90,11 @@ function acompRegistrar_(sis, d, eu) {
       if (String(linhas[i][0]) === id) return { ok: true, id: id, repetido: true }; // mesmo envio duas vezes
     }
     const agora = agoraUnico_();
+    const numeroWpp = ehCanalWpp_(r.canal) ? wppIdValido_(r.numero_wpp) : '';
+    wppGarantirColuna_(sh, CAB_ACOMP.length);
     sh.appendRow([id, mat, base, String(r.aluno || '').slice(0, 120), eu.nome, String(r.canal || '').slice(0, 40),
       String(r.resultado || '').slice(0, 80), String(r.obs).slice(0, 2000), String(r.fu_data || ''),
-      r.fu_data ? 'pendente' : '', agora, agora, eu.nome]);
+      r.fu_data ? 'pendente' : '', agora, agora, eu.nome, numeroWpp]);
     return { ok: true, id: id, atualizado: agora };
   } finally { lock.releaseLock(); }
 }

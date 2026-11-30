@@ -598,6 +598,7 @@ input[type=checkbox].row-cb,input[type=checkbox]#cb-all{width:15px;height:15px;c
   <script src="../../nucleo/config.js"></script>
   <script src="../../nucleo/api.js"></script>
   <script src="../../nucleo/situacao.js?v=1.9.0"></script>
+  <script src="../../nucleo/wpp.js?v=1.10.0"></script>
   <script>
   /* Jornada do Aluno: login, avisos e sessão ficam na tela base */
   window.App = (window.parent && window.parent !== window) ? window.parent.App : null;
@@ -1696,6 +1697,7 @@ input[type=checkbox].row-cb,input[type=checkbox]#cb-all{width:15px;height:15px;c
               <option value="E-mail">✉️ E-mail</option>
               <option value="WhatsApp">💬 WhatsApp</option>
             </select>
+            <div id="fin-wpp" style="display:none;margin-top:6px"></div>
           </div>
         </div>
         <div style="margin-top:12px">
@@ -2093,6 +2095,7 @@ input[type=checkbox].row-cb,input[type=checkbox]#cb-all{width:15px;height:15px;c
           </select>
         </div>
       </div>
+      <div class="field" id="m-wpp" style="display:none;margin:4px 0 10px"></div>
       <div id="msg-preview-area" style="display:none">
         <div style="font-size:11px;font-weight:600;color:var(--text3);margin-bottom:6px;display:flex;align-items:center;justify-content:space-between"><span>MENSAGEM MODELO</span><div style="display:flex;gap:6px"><select id="m-modelo-sel" onchange="carregarModelo()" style="font-size:11px;padding:2px 6px;border:1px solid var(--border);border-radius:6px;background:var(--surface);max-width:160px"><option value="">Modelos salvos...</option></select><button class="btn btn-sm" onclick="salvarModeloAtual()" style="font-size:10px;padding:2px 8px" title="Salvar mensagem atual como modelo">💾 Salvar modelo</button><button id="btn-del-modelo" onclick="excluirModelo()" style="font-size:10px;padding:2px 8px;color:#e03131;border-color:#e03131;display:none" class="btn btn-sm" title="Excluir modelo selecionado">🗑️</button></div></div>
         <div class="msg-preview" id="msg-preview-text"></div>
@@ -3450,6 +3453,7 @@ function openModal(mat) {
   }
   if (_mAtend) _mAtend.value = _nomeLogado;
   document.getElementById('m-tipo').value = '';
+  if (window.Wpp) window._campoWppEng = Wpp.campo(document.getElementById('m-wpp'), { canal: function () { return document.getElementById('m-tipo').value; }, estiloSelect: 'width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;background:var(--surface);margin-top:4px', estiloLabel: 'display:block;font-size:12px;font-weight:600' });
   if (document.getElementById('m-fu-date'))   document.getElementById('m-fu-date').value = '';
   if (document.getElementById('m-fu-motivo')) document.getElementById('m-fu-motivo').value = '';
   if (document.getElementById('m-fu-obs'))    document.getElementById('m-fu-obs').value = '';
@@ -3983,6 +3987,8 @@ async function saveAction() {
   if (!tipo)  { showModalErro('Selecione o canal de acionamento.'); return; }
   if (!atend) { showModalErro('Selecione o atendente responsável.'); return; }
   if (!obs)   { showModalErro('Preencha as observações do atendimento — é obrigatório.'); document.getElementById('m-obs').focus(); return; }
+  var _erroWpp = window._campoWppEng ? window._campoWppEng.validar() : '';
+  if (_erroWpp) { showModalErro(_erroWpp); return; }
 
   // Validar follow-up — se agendou data, precisa informar o motivo/verificação
   const fuDateVal   = document.getElementById('m-fu-date')   ? document.getElementById('m-fu-date').value   : '';
@@ -4016,7 +4022,8 @@ async function saveAction() {
     motivo, obs, nps, nps_tipo,
     matricula: CURRENT_MAT,
     nomeAluno: _r0.NOM_ALUNO || '',
-    base: ACTIVE_BASE
+    base: ACTIVE_BASE,
+    numero_wpp: window._campoWppEng ? window._campoWppEng.valor() : ''
   };
   HISTORY[CURRENT_MAT].push(entry);
   const _bCfg = BASE_CONFIG[ACTIVE_BASE];
@@ -6965,6 +6972,7 @@ function setMotivo(m) {
 }
 
 function updateMsgPreview() {
+  if (window._campoWppEng) window._campoWppEng.atualizar();
   const canal = document.getElementById('m-tipo').value;
   const area = document.getElementById('msg-preview-area');
   const preview = document.getElementById('msg-preview-text');
@@ -7640,6 +7648,7 @@ function selecionarCanalLote(canal) {
   var btnAcao = document.getElementById('lote-btn-acao');
   if (btnAcao) btnAcao.textContent = canal === 'E-mail' ? '📋 Gerar planilha para mala direta' : '⬇ Baixar CSV WhatsApp';
   atualizarPreviewLote();
+  if (window._campoWppLote) window._campoWppLote.atualizar();
 }
 
 function aplicarModeloLote() {
@@ -7656,6 +7665,7 @@ function aplicarModeloLote() {
 }
 
 function abrirLoteModal(titulo) {
+  if (window.Wpp) window._campoWppLote = Wpp.campo(document.getElementById('lote-wpp'), { canal: function () { return _LOTE_CANAL; }, rotulo: 'Número do WhatsApp da SSA (vale para o lote todo)', estiloSelect: 'width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;background:var(--surface);margin-top:4px' });
   var titleEl = document.getElementById('lote-title');
   var resEl   = document.getElementById('lote-result');
   if (titleEl) titleEl.textContent = '📨 Envio em Lote — ' + titulo;
@@ -7821,6 +7831,9 @@ async function executarLote(canalParam) {
   console.log('[executarLote] canal:', canal, '| atend:', atend, '| LOTE_ALUNOS:', LOTE_ALUNOS && LOTE_ALUNOS.length);
   if (!atend)  { resEl.className='lote-result err'; resEl.style.display='block'; resEl.textContent='Informe o atendente.'; return; }
   if (!canal)  { resEl.className='lote-result err'; resEl.style.display='block'; resEl.textContent='Selecione o canal.'; return; }
+  var _erroWppLote = window._campoWppLote ? window._campoWppLote.validar() : '';
+  if (_erroWppLote) { resEl.className='lote-result err'; resEl.style.display='block'; resEl.textContent=_erroWppLote; return; }
+  var _numeroWppLote = window._campoWppLote ? window._campoWppLote.valor() : '';
   if (!LOTE_ALUNOS || !LOTE_ALUNOS.length) { resEl.className='lote-result err'; resEl.style.display='block'; resEl.textContent='Nenhum aluno selecionado.'; return; }
 
   resEl.className='lote-result'; resEl.style.display='block';
@@ -7872,7 +7885,8 @@ async function executarLote(canalParam) {
       motivo: motivo, obs: obs || ('Disparo em lote — ' + LOTE_ALUNOS.length + ' alunos'),
       nps: '', nps_tipo: '',
       matricula: r.COD_MATRICULA,
-      base: ACTIVE_BASE
+      base: ACTIVE_BASE,
+      numero_wpp: /whats/i.test(canal) ? _numeroWppLote : ''
     };
     HISTORY[r.COD_MATRICULA].push(entry);
     loteEntries.push(entry);
@@ -9687,7 +9701,12 @@ function _initFinanceiro() {
   renderModalFinanceiro();
 }
 
+function _wppFin() {
+  if (window.Wpp && !window._campoWppFin) window._campoWppFin = Wpp.campo(document.getElementById('fin-wpp'), { canal: function () { return (document.getElementById('fin-canal-sel') || {}).value || ''; }, rotulo: 'Número do WhatsApp da SSA', estiloSelect: 'width:100%;margin-top:4px', classeSelect: 'search-input', estiloLabel: 'display:block;font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase' });
+  if (window._campoWppFin) window._campoWppFin.atualizar();
+}
 function atualizarTemplateFin() {
+  _wppFin();
   // Se há filtro específico ativo, usa sugestão contextualizada; senão usa o genérico
   var filtro = (document.getElementById('fin-filtro-tipo') || {}).value || 'todos';
   if (_FIN_TEMPLATES && _FIN_TEMPLATES[filtro]) { sugerirMensagemFin(); return; }
@@ -9930,6 +9949,10 @@ async function dispararLoteFinanceiro() {
   var tpl   = (document.getElementById('fin-msg-template') || {}).value || '';
   if (!atend) { showToast('Selecione um atendente antes de disparar.'); return; }
   if (!tpl)   { showToast('Digite a mensagem antes de disparar.'); return; }
+  _wppFin();
+  var _erroWppFin = window._campoWppFin ? window._campoWppFin.validar() : '';
+  if (_erroWppFin) { showToast(_erroWppFin); return; }
+  var _numeroWppFin = window._campoWppFin ? window._campoWppFin.valor() : '';
 
   var alunos = Array.from(_FIN_SELECTED).map(function(mat) {
     return DB.find(function(x) { return x.COD_MATRICULA === mat; });
@@ -9964,7 +9987,7 @@ async function dispararLoteFinanceiro() {
   if (typeof GAS_URL !== 'undefined' && GAS_URL && enviados > 0) {
     var semSet = new Set(semContato);
     var entries = alunos.filter(function(r) { return !semSet.has(cap(r.NOM_ALUNO || '')); }).map(function(r) {
-      return { COD_MATRICULA: r.COD_MATRICULA, NOM_ALUNO: r.NOM_ALUNO, canal: canal,
+      return { COD_MATRICULA: r.COD_MATRICULA, NOM_ALUNO: r.NOM_ALUNO, canal: canal, numero_wpp: /whats/i.test(canal) ? _numeroWppFin : '',
                motivo: 'financeiro', obs: 'Disparo financeiro em lote', atend: atend,
                data: new Date().toLocaleDateString('pt-BR') };
     });
@@ -10319,6 +10342,7 @@ function exportarRelatorioXLSX() {
           <label>Observação no acionamento (opcional)</label>
           <input type="text" id="lote-obs" placeholder="Ex: Disparo em lote — campanha maio/2026">
         </div>
+        <div class="lote-field" id="lote-wpp" style="margin-top:10px;display:none"></div>
 
         <div id="lote-result"></div>
 

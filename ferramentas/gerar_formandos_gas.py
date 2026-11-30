@@ -27,6 +27,10 @@ corpo=corpo.replace("cache.get('ultima')","cache.get('formandos_ultima')").repla
 corpo=corpo.replace("getProperty('ultima')","getProperty('formandos_ultima')").replace("setProperty('ultima'","setProperty('formandos_ultima'")
 corpo=corpo.replace("ScriptApp.newTrigger('backupSemanal')","ScriptApp.newTrigger('formandos_backupSemanal')").replace("t.getHandlerFunction() === 'backupSemanal'","t.getHandlerFunction() === 'formandos_backupSemanal'")
 corpo=corpo.replace("'ultima'","'formandos_ultima'")
+# Jornada: no contato registrado, numero_wpp só aceita um número de WhatsApp cadastrado (24_Whatsapp.gs)
+_v = "      o.data.who = eu.nome + (imp ? ' (importação)' : '');"
+assert corpo.count(_v) == 1, 'validar_ who'
+corpo = corpo.replace(_v, _v + "\n      if (o.col === 'contacts' && o.data.numero_wpp) o.data.numero_wpp = wppIdValido_(o.data.numero_wpp);")
 assert 'PLANILHA_ID' not in corpo
 ind='\n'.join(('    '+l if l.strip() else l) for l in corpo.split('\n'))
 out=f'''/**

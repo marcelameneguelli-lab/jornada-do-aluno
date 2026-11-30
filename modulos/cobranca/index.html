@@ -88,6 +88,7 @@
 <script src="../../nucleo/config.js?v=1.4.1"></script>
 <script src="../../nucleo/api.js?v=1.2.3"></script>
 <script src="../../nucleo/situacao.js?v=1.9.0"></script>
+<script src="../../nucleo/wpp.js?v=1.10.0"></script>
 <script>window.App = (window.parent && window.parent !== window) ? window.parent.App : null;</script>
 <script>
 (function () {
@@ -447,9 +448,20 @@
       f.onsubmit = async (ev) => { ev.preventDefault();
         await enviar('financeiro.acordo', { base: E.periodo, acordo: { mat: a.mat, nome: a.nome, canal: f.canal.value, total: f.total.value, entrada: f.entrada.value, entradaVenc: f.entradaVenc.value, parcelas: f.parcelas.value, primeiroVenc: f.primeiroVenc.value, obs: f.obs.value.trim() } }, 'Acordo registrado.', f); };
     }
+    // número do WhatsApp da SSA usado no contato (só aparece quando o canal é WhatsApp e há números cadastrados)
+    const fw = $('#f'), caixaWpp = document.createElement('div');
+    fw.querySelector('.grade3').insertAdjacentElement('afterend', caixaWpp);
+    fw._wpp = Wpp.campo(caixaWpp, { canal: () => fw.canal.value });
+    fw.canal.addEventListener('change', fw._wpp.atualizar);
   }
 
   async function enviar(acao, dados, ok, form) {
+    if (form._wpp) {
+      const erroWpp = form._wpp.validar();
+      if (erroWpp) { aviso(erroWpp, 'erro'); return; }
+      const alvo = dados.reg || dados.promessa || dados.acordo;
+      if (alvo) alvo.numero_wpp = form._wpp.valor();
+    }
     const b = form.querySelector('button.primario'); b.disabled = true; const t = b.textContent; b.textContent = 'Salvando...';
     try {
       const r = await Api.chamar(acao, dados);
@@ -469,17 +481,21 @@
     if (!alunos.length) { aviso('Nenhum aluno com celular nesta lista.', 'erro'); return; }
     $('#modal-corpo').innerHTML = `<h2>Mensagem em lote · WhatsApp</h2>
       <p class="dica">Cada aluno recebe a mensagem da sua etapa da régua (ou o lembrete da promessa ou da parcela). Clique em "Abrir" para cada um: o WhatsApp abre com o texto pronto e o contato fica registrado no seu nome.</p>
+      <div id="lote-wpp"></div>
       <div class="lote-lista">${alunos.map((a) => `<div><span><b>${esc(a.nome)}</b>${tagFormando(a)} · ${moeda(a.valor)}<br><small class="dica">${esc((tarefaDe(a) || {}).rot || etapaDe(a).et.nome)}</small></span><button class="btn mini primario" data-lote="${esc(a.mat)}">Abrir</button></div>`).join('')}</div>
       <div class="botoes"><button type="button" class="btn" data-fechar>Fechar</button></div>`;
     $('#modal').hidden = false;
     let mudou = false;
+    const campoWpp = Wpp.campo($('#lote-wpp'), { canal: () => 'WhatsApp', rotulo: 'Número do WhatsApp da SSA (vale para o lote todo)' });
     document.querySelector('[data-fechar]').onclick = async () => { fechar(); E.sel.clear(); if (mudou) await recarregar(); };
     document.querySelectorAll('[data-lote]').forEach((b) => { b.onclick = async () => {
+      const erroWpp = campoWpp.validar();
+      if (erroWpp) { aviso(erroWpp, 'erro'); return; }
       const a = alunos.filter((x) => x.mat === b.dataset.lote)[0], t = tarefaDe(a), msg = modeloPara(a, t);
       window.open('https://wa.me/' + foneWa(a) + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
       b.disabled = true; b.textContent = 'Registrando...';
       try {
-        const r = await Api.chamar('financeiro.registrar', { reg: { matricula: a.mat, base: E.periodo, aluno: a.nome, canal: 'WhatsApp', resultado: 'Mensagem enviada', obs: (t ? t.rot + ': ' : '') + msg } });
+        const r = await Api.chamar('financeiro.registrar', { reg: { matricula: a.mat, base: E.periodo, aluno: a.nome, canal: 'WhatsApp', numero_wpp: campoWpp.valor(), resultado: 'Mensagem enviada', obs: (t ? t.rot + ': ' : '') + msg } });
         if (!r || !r.ok) throw new Error((r && r.erro) || 'erro');
         b.replaceWith(Object.assign(document.createElement('span'), { className: 'feito', textContent: '✓ enviado' })); mudou = true;
       } catch (e) { b.disabled = false; b.textContent = 'Tentar de novo'; }

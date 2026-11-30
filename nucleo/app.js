@@ -99,6 +99,7 @@
     if (me.gestao || me.admin || me.bases) {
       h += '<div class="menu-grupo">Administração</div>';
       if (me.gestao || me.bases) h += '<a href="#/bases" data-rota="bases" title="Central de Bases"><span>🗂️</span>Central de Bases</a>';
+      if (me.gestao) h += '<a href="#/whatsapp" data-rota="whatsapp" title="Números de WhatsApp da SSA"><span>📱</span>Números de WhatsApp</a>';
       if (me.admin) h += '<a href="#/config" data-rota="config" title="Configurações dos sistemas"><span>⚙️</span>Configurações</a>';
       if (me.admin) h += '<a href="#/relatorio" data-rota="relatorio" title="Relatório diário"><span>📨</span>Relatório diário</a>';
       if (me.admin) h += '<a href="#/usuarios" data-rota="usuarios" title="Usuários e perfis"><span>👥</span>Usuários e perfis</a>';
@@ -117,6 +118,7 @@
     if (r === 'usuarios' && me.admin) return telaUsuarios(area);
     if (r === 'bases' && (me.gestao || me.bases)) return telaBases(area);
     if (r === 'config' && me.admin) return telaConfig(area);
+    if (r === 'whatsapp' && me.gestao) return telaWhatsapp(area);
     const mc = r.match(/^(bases|config)\/([a-z]+)(?:\?(.*))?/);
     if (mc && (mc[1] === 'bases' ? (me.gestao || me.bases) : me.admin)) return abrirCentral(area, mc[1], mc[2], mc[3] || '');
     const mf = r.match(/^f\/([a-z]+)/);
@@ -385,6 +387,134 @@
       <div class="senha-prov">${esc(senha)}</div>
       <div class="botoes"><button class="btn" id="btn-copiar-prov">Copiar</button><button class="btn primario" data-fechar>Pronto</button></div>`);
     $('#btn-copiar-prov').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(senha); aviso('Senha copiada.', 'ok'); };
+  }
+
+  /* ── Números de WhatsApp da SSA (gestão): cadastro, número padrão de cada atendente e indicadores ── */
+  const W = { aba: 'numeros', numeros: [], padroes: {}, usuarios: [], per: 'mes', de: '', ate: '' };
+  const isoDia = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  function periodoWpp() {
+    const h = new Date(), d = (n) => new Date(h.getFullYear(), h.getMonth(), h.getDate() - n);
+    if (W.per === 'hoje') return [isoDia(h), isoDia(h)];
+    if (W.per === '7') return [isoDia(d(6)), isoDia(h)];
+    if (W.per === '30') return [isoDia(d(29)), isoDia(h)];
+    if (W.per === 'mesant') return [isoDia(new Date(h.getFullYear(), h.getMonth() - 1, 1)), isoDia(new Date(h.getFullYear(), h.getMonth(), 0))];
+    if (W.per === 'outro') return [W.de || isoDia(h), W.ate || isoDia(h)];
+    return [isoDia(new Date(h.getFullYear(), h.getMonth(), 1)), isoDia(h)];
+  }
+  function limparCacheWpp() { try { sessionStorage.removeItem('jornada_wpp_v1'); } catch (e) { /* ok */ } }
+  async function telaWhatsapp(area) {
+    area.innerHTML = `
+      <div class="cabecalho-tela linha">
+        <div><h1>📱 Números de WhatsApp da SSA</h1><p>Cada atendimento por WhatsApp registra por qual número da SSA foi feito. Cadastre os números, defina o padrão de cada atendente e acompanhe o volume por número.</p></div>
+        <button class="btn primario" id="wpp-novo">+ Novo número</button>
+      </div>
+      <div class="abas-wpp" id="wpp-abas">
+        <button data-aba="numeros">Números</button><button data-aba="padroes">Número padrão por atendente</button><button data-aba="indicadores">Indicadores</button>
+      </div>
+      <div id="wpp-area"><div class="painel"><p class="vazio">Carregando...</p></div></div>`;
+    $('#wpp-novo').onclick = () => editarNumeroWpp(null);
+    document.querySelectorAll('#wpp-abas button').forEach((b) => { b.onclick = () => { W.aba = b.dataset.aba; desenharWpp(); }; });
+    await carregarWpp();
+  }
+  async function carregarWpp() {
+    try {
+      const [a, b] = await Promise.all([Api.chamar('nucleo.wpp_lista'), Api.chamar('nucleo.wpp_padroes')]);
+      if (!a.ok) throw new Error(a.erro || 'Não foi possível carregar os números.');
+      W.numeros = a.numeros || [];
+      if (b && b.ok) { W.padroes = b.padroes || {}; W.usuarios = b.usuarios || []; }
+      desenharWpp();
+    } catch (e) { if (!e.auth) aviso(e.message, 'erro'); }
+  }
+  function desenharWpp() {
+    const area = $('#wpp-area'); if (!area) return;
+    document.querySelectorAll('#wpp-abas button').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === W.aba));
+    $('#wpp-novo').style.display = W.aba === 'numeros' ? '' : 'none';
+    const ativos = W.numeros.filter((n) => n.ativo);
+    if (W.aba === 'numeros') {
+      area.innerHTML = `${!W.numeros.length ? '<p class="dica-central">Nenhum número cadastrado ainda. Enquanto não houver número ativo, o campo "Número do WhatsApp" não aparece nos registros e nada muda para a equipe.</p>' : ''}
+        <div class="painel"><table class="tabela" id="tab-wpp"><thead><tr><th>Nome / finalidade</th><th>Telefone</th><th>Observação</th><th>Situação</th><th></th></tr></thead><tbody>
+        ${W.numeros.map((n, i) => `<tr><td><b>${esc(n.nome)}</b></td><td>${esc(n.telefone || '—')}</td><td>${esc(n.obs || '')}</td>
+          <td>${n.ativo ? '<span class="selo verde">Ativo</span>' : '<span class="selo cinza">Desativado</span>'}</td>
+          <td class="acoes"><button class="btn mini" data-wed="${i}">Editar</button><button class="btn mini" data-wat="${i}">${n.ativo ? 'Desativar' : 'Reativar'}</button></td></tr>`).join('') || '<tr><td colspan="5" class="vazio">Nenhum número.</td></tr>'}
+        </tbody></table></div>
+        <p class="dica-central">Desativar não apaga: o número some das opções de registro, mas continua nos indicadores e no histórico. Renomear também não perde nada, porque os registros guardam o identificador do número.</p>`;
+      area.querySelectorAll('[data-wed]').forEach((b) => { b.onclick = () => editarNumeroWpp(W.numeros[+b.dataset.wed]); });
+      area.querySelectorAll('[data-wat]').forEach((b) => { b.onclick = async () => {
+        const n = W.numeros[+b.dataset.wat];
+        if (n.ativo && !confirmarAcao(`Desativar "${n.nome}"? Ele some das opções de registro, mas o histórico e os indicadores continuam com ele.`)) return;
+        await salvarNumeroWpp(Object.assign({}, n, { ativo: !n.ativo }), n.ativo ? 'Número desativado.' : 'Número reativado.');
+      }; });
+    } else if (W.aba === 'padroes') {
+      area.innerHTML = `<div class="painel"><table class="tabela" id="tab-wpp-padrao"><thead><tr><th>Atendente</th><th>E-mail</th><th>Número padrão</th></tr></thead><tbody>
+        ${W.usuarios.map((u) => { const atual = W.padroes[String(u.email).toLowerCase()] || ''; return `<tr><td>${esc(u.nome)}</td><td>${esc(u.email)}</td>
+          <td><select data-wpad="${esc(u.email)}" ${ativos.length ? '' : 'disabled'}><option value="">Sem padrão</option>${ativos.map((n) => `<option value="${esc(n.id)}" ${n.id === atual ? 'selected' : ''}>${esc(n.nome)}</option>`).join('')}</select></td></tr>`; }).join('') || '<tr><td colspan="3" class="vazio">Nenhum usuário ativo.</td></tr>'}
+        </tbody></table></div>
+        <p class="dica-central">${ativos.length ? 'O número padrão já vem escolhido no registro; o atendente só troca quando usou outro. Muda na hora em que você escolher.' : 'Cadastre ao menos um número ativo para definir os padrões.'}</p>`;
+      area.querySelectorAll('[data-wpad]').forEach((sel) => { sel.onchange = async () => {
+        try {
+          const r = await Api.chamar('nucleo.wpp_padrao', { email: sel.dataset.wpad, numero_id: sel.value });
+          if (!r.ok) throw new Error(r.erro || 'Não foi possível salvar.');
+          W.padroes[sel.dataset.wpad.toLowerCase()] = sel.value; limparCacheWpp(); aviso('Número padrão salvo.', 'ok');
+        } catch (e) { if (!e.auth) aviso(e.message, 'erro'); }
+      }; });
+    } else indicadoresWpp(area);
+  }
+  async function indicadoresWpp(area) {
+    const [de, ate] = periodoWpp();
+    area.innerHTML = `<div class="filtros-wpp">
+        <select id="wpp-per">${[['hoje', 'Hoje'], ['7', 'Últimos 7 dias'], ['30', 'Últimos 30 dias'], ['mes', 'Este mês'], ['mesant', 'Mês passado'], ['outro', 'Outro período']].map(([v, t]) => `<option value="${v}" ${W.per === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+        <span id="wpp-datas" ${W.per === 'outro' ? '' : 'hidden'}><input type="date" id="wpp-de" value="${de}"> a <input type="date" id="wpp-ate" value="${ate}"></span>
+        <span class="dica">${de.split('-').reverse().join('/')} a ${ate.split('-').reverse().join('/')}</span></div>
+      <div id="wpp-ind"><div class="painel"><p class="vazio">Contando os atendimentos de todos os sistemas...</p></div></div>`;
+    $('#wpp-per').onchange = (e) => { W.per = e.target.value; indicadoresWpp(area); };
+    const md = () => { W.de = $('#wpp-de').value; W.ate = $('#wpp-ate').value; indicadoresWpp(area); };
+    $('#wpp-de').onchange = md; $('#wpp-ate').onchange = md;
+    try {
+      const r = await Api.chamar('nucleo.wpp_indicadores', { de, ate }, { timeout: 120000 });
+      if (!r.ok) throw new Error(r.erro || 'Não foi possível calcular.');
+      if (W.aba !== 'indicadores' || !$('#wpp-ind')) return;
+      const cols = r.porNumero.map((n) => n.id);
+      const max = Math.max(1, ...r.porNumero.map((n) => n.total));
+      $('#wpp-ind').innerHTML = `
+        <div class="cards-wpp">
+          <div><b>${r.total.toLocaleString('pt-BR')}</b><span>atendimentos por WhatsApp no período</span></div>
+          <div><b>${r.porNumero.filter((n) => n.id).length}</b><span>números com atendimento</span></div>
+          <div class="${r.pctSemNumero > 20 ? 'alerta' : ''}"><b>${String(r.pctSemNumero).replace('.', ',')}%</b><span>sem número informado (${r.semNumero.toLocaleString('pt-BR')})</span></div>
+        </div>
+        <div class="painel"><h2>Atendimentos por número</h2>
+          ${r.porNumero.map((n) => `<div class="barra-wpp"><span>${esc(n.nome)}${n.id && !n.ativo ? ' <small class="selo cinza">desativado</small>' : ''}</span><i style="width:${n.total / max * 100}%;${n.id ? '' : 'background:#c8ced8'}"></i><em>${n.total.toLocaleString('pt-BR')} · ${r.total ? Math.round(n.total / r.total * 100) : 0}%</em></div>`).join('') || '<p class="vazio">Nenhum atendimento por WhatsApp no período.</p>'}
+          ${r.porSistema.length ? `<p class="dica">Por sistema: ${r.porSistema.map((x) => esc(x.sistema) + ' ' + x.total.toLocaleString('pt-BR')).join(' · ')}</p>` : ''}</div>
+        <div class="painel"><h2>Atendente × número</h2><div style="overflow:auto"><table class="tabela" id="tab-wpp-cruz"><thead><tr><th>Atendente</th>${r.porNumero.map((n) => `<th class="num">${esc(n.nome)}</th>`).join('')}<th class="num">Total</th><th class="num">% sem número</th></tr></thead><tbody>
+          ${r.atendentes.map((a) => `<tr><td>${esc(a.atendente)}</td>${cols.map((k) => `<td class="num">${a.porNumero[k] ? a.porNumero[k].toLocaleString('pt-BR') : '<span class="dica">—</span>'}</td>`).join('')}<td class="num"><b>${a.total.toLocaleString('pt-BR')}</b></td><td class="num">${a.total ? Math.round((a.porNumero[''] || 0) / a.total * 100) : 0}%</td></tr>`).join('') || `<tr><td colspan="${cols.length + 3}" class="vazio">Sem atendimentos no período.</td></tr>`}
+          </tbody></table></div></div>
+        <p class="dica-central">Conta os contatos por WhatsApp registrados no Engajamento, Provas, Estágio, Cobrança, Financiamentos, NPS, Renovação e Formandos. Registro antigo, feito antes do cadastro dos números, aparece como "Não informado".</p>`;
+    } catch (e) { if (!e.auth && $('#wpp-ind')) $('#wpp-ind').innerHTML = `<div class="painel"><p class="erro">${esc(e.message)}</p></div>`; }
+  }
+  function editarNumeroWpp(n) {
+    const novo = !n; n = n || { nome: '', telefone: '', obs: '', ativo: true };
+    abrirModal(`
+      <h2>${novo ? 'Novo número de WhatsApp' : 'Editar número'}</h2>
+      <form id="form-wpp">
+        <label>Nome ou finalidade<input name="nome" required maxlength="80" value="${esc(n.nome)}" placeholder="Ex.: SSA Geral, Financeiro"></label>
+        <label>Telefone (opcional)<input name="telefone" maxlength="30" value="${esc(n.telefone)}" placeholder="(24) 99999-0000"></label>
+        <label>Observação (opcional)<textarea name="obs" maxlength="300" rows="3">${esc(n.obs)}</textarea></label>
+        ${novo ? '' : `<label class="check"><input type="checkbox" name="ativo" ${n.ativo ? 'checked' : ''}> Ativo (aparece nas opções de registro)</label>`}
+        <p class="erro" id="wpp-erro"></p>
+        <div class="botoes"><button type="button" class="btn" data-fechar>Cancelar</button><button class="btn primario">Salvar</button></div>
+      </form>`);
+    $('#form-wpp').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const f = ev.target;
+      const ok = await salvarNumeroWpp({ id: n.id || '', nome: f.nome.value.trim(), telefone: f.telefone.value.trim(), obs: f.obs.value.trim(), ativo: f.ativo ? f.ativo.checked : true }, novo ? 'Número incluído.' : 'Número atualizado.', $('#wpp-erro'));
+      if (ok) fecharModal();
+    };
+  }
+  async function salvarNumeroWpp(numero, msg, erroEl) {
+    try {
+      const r = await Api.chamar('nucleo.wpp_salvar', { numero });
+      if (!r.ok) { if (erroEl) erroEl.textContent = r.erro; else aviso(r.erro, 'erro'); return false; }
+      limparCacheWpp(); aviso(msg, 'ok'); await carregarWpp(); return true;
+    } catch (e) { if (!e.auth) { if (erroEl) erroEl.textContent = e.message; else aviso(e.message, 'erro'); } return false; }
   }
 
   /* ── modal genérico ── */

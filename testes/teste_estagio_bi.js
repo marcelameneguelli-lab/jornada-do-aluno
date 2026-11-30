@@ -6,12 +6,14 @@ let ok=0; const t=(n,f)=>{ try{ f(); ok++; console.log('ok  '+n);}catch(e){ cons
 g.configurar(); const sh=g._ss.getSheetByName('usuarios');
 sh.appendRow(['Marcela','marques.marcela@estacio.br','admin','todos','sim']);
 sh.appendRow(['Felipe','felipe@estacio.br','atendente','estagio','sim']);
+sh.appendRow(['Pedro Apoio','pedro@estacio.br','apoio','estagio','sim']);
 g.gerarSenhas();
 const login=(email,linha,nova)=>{ const p=sh.d[linha-1][6]; const e=post({acao:'nucleo.entrar',email,senha:p}); return post({acao:'nucleo.trocar_senha',token:e.token,atual:p,nova}).token; };
 const tM=login('marques.marcela@estacio.br',2,'Senha2026a'), tF=login('felipe@estacio.br',3,'Senha2026b');
+const tP=login('pedro@estacio.br',4,'Senha2026p'); // perfil Apoio: não importa bases (atendente pode, desde 25/11/2026)
 post({acao:'engajamento.salvarBase',token:tM,base:'par',dados:[{COD_MATRICULA:'202301000001',NOM_ALUNO:'Ana Estagio',NOM_CURSO:'Nutrição',NUM_TELEF_CELULAR:'24999990001',END_EMAIL:'ana@x.com'}],parte:0,total:1});
 const al=(m,tce)=>({COD_MATRICULA:m,NOM_CURSO:'NUTRICAO',tce,disciplinas:[{disc:'ESTAGIO',tce}]});
-t('atendente não importa', ()=>{ assert.equal(post({acao:'estagio.importar',token:tF,respostas:[al('202301000001','nao_iniciado')]}).permissao,false); });
+t('perfil Apoio não importa', ()=>{ assert.equal(post({acao:'estagio.importar',token:tP,respostas:[al('202301000001','nao_iniciado')]}).permissao,false); });
 t('importa em partes e completa nome e contato pela base líquida', ()=>{
   let r=post({acao:'estagio.importar',token:tM,respostas:[al('202301000001','nao_iniciado')],parte:0,total:2}); assert(r.ok&&r.parcial);
   r=post({acao:'estagio.importar',token:tM,respostas:[al('202301000002','deferido'),al('202301000003','andamento')],parte:1,total:2}); assert(r.ok,JSON.stringify(r)); assert.equal(r.total,3); assert.equal(r.novas,3);

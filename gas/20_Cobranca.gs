@@ -188,7 +188,7 @@ function cobPromessa_(d, eu) {
     reg.promessas = reg.promessas.slice(-3000);
     return { ok: true, promessa: nova };
   });
-  if (r.ok) acompRegistrar_('financeiro', { reg: { matricula: mat, base: base, aluno: p.nome, canal: p.canal || 'WhatsApp', resultado: 'Prometeu pagar',
+  if (r.ok) acompRegistrar_('financeiro', { reg: { matricula: mat, base: base, aluno: p.nome, canal: p.canal || 'WhatsApp', numero_wpp: p.numero_wpp, resultado: 'Prometeu pagar',
     obs: 'Promessa: ' + cobMoeda_(valor) + ' até ' + p.data.split('-').reverse().join('/') + (obs ? '. ' + obs : ''), fu_data: p.data } }, eu);
   return r;
 }
@@ -229,7 +229,7 @@ function cobAcordo_(d, eu) {
     reg.acordos = reg.acordos.slice(-3000);
     return { ok: true, acordo: novo };
   });
-  if (r.ok) acompRegistrar_('financeiro', { reg: { matricula: mat, base: base, aluno: a.nome, canal: a.canal || 'WhatsApp', resultado: 'Acordo fechado',
+  if (r.ok) acompRegistrar_('financeiro', { reg: { matricula: mat, base: base, aluno: a.nome, canal: a.canal || 'WhatsApp', numero_wpp: a.numero_wpp, resultado: 'Acordo fechado',
     obs: 'Acordo de ' + cobMoeda_(total) + (entrada ? ', entrada ' + cobMoeda_(entrada) : '') + (n ? ', ' + n + 'x' : '') + (obs ? '. ' + obs : ''), fu_data: parcelas[0].venc } }, eu);
   return r;
 }

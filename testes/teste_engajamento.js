@@ -8,13 +8,15 @@ sh.appendRow(['Marcela','marques.marcela@estacio.br','admin','todos','sim']);
 sh.appendRow(['Yasmin','yasmin@estacio.br','coordenador','engajamento','sim']);
 sh.appendRow(['Felipe','felipe@estacio.br','atendente','engajamento,provas','sim']);
 sh.appendRow(['Alice','alice@estacio.br','atendente','formandos','sim']);
+sh.appendRow(['Pedro Apoio','pedro@estacio.br','apoio','engajamento','sim']);
 g.gerarSenhas();
 const login=(email,linha,nova)=>{ const p=sh.d[linha-1][6]; const e=post({acao:'nucleo.entrar',email,senha:p}); return post({acao:'nucleo.trocar_senha',token:e.token,atual:p,nova}).token; };
 const tM=login('marques.marcela@estacio.br',2,'Senha2026a'), tY=login('yasmin@estacio.br',3,'Senha2026b'), tF=login('felipe@estacio.br',4,'Senha2026c'), tA=login('alice@estacio.br',5,'Senha2026d');
+const tP=login('pedro@estacio.br',6,'Senha2026p'); // perfil Apoio: não importa bases (atendente pode, desde 25/11/2026)
 const alunos=Array.from({length:30},(_,i)=>({MATRICULA:String(202301000000+i),NOME:'Aluno '+i,CURSO:'Direito'}));
 t('sem login o servidor recusa (antes respondia a qualquer um)', ()=>{ assert.equal(post({acao:'engajamento.getHistory'}).auth,false); assert.equal(post({acao:'engajamento.carregarBase',base:'impar'}).auth,false); });
 t('ping responde', ()=>{ const r=post({acao:'engajamento.ping',token:tF}); assert(r.ok,JSON.stringify(r)); });
-t('atendente não sobe base', ()=>{ assert.equal(post({acao:'engajamento.salvarBase',token:tF,base:'impar',dados:alunos,parte:0,total:1}).permissao,false); });
+t('perfil Apoio não sobe base', ()=>{ assert.equal(post({acao:'engajamento.salvarBase',token:tP,base:'impar',dados:alunos,parte:0,total:1}).permissao,false); });
 t('coordenador sobe base em 2 partes (Ímpar)', ()=>{ let r=post({acao:'engajamento.salvarBase',token:tY,base:'impar',dados:alunos.slice(0,15),parte:0,total:2}); assert(r.ok,JSON.stringify(r)); r=post({acao:'engajamento.salvarBase',token:tY,base:'impar',dados:alunos.slice(15),parte:1,total:2}); assert(r.ok,JSON.stringify(r)); });
 t('as 3 bases ficam separadas', ()=>{ post({acao:'engajamento.salvarBase',token:tY,base:'ct',dados:alunos.slice(0,3),parte:0,total:1});
   assert.equal(post({acao:'engajamento.carregarBase',token:tF,base:'impar'}).dados.length,30); assert.equal(post({acao:'engajamento.carregarBase',token:tF,base:'ct'}).dados.length,3); assert.equal(post({acao:'engajamento.carregarBase',token:tF,base:'par'}).dados.length,0); });

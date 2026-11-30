@@ -391,7 +391,8 @@ function Engajamento_() {
             nps:      String(r[7] || ''),
             nps_tipo: '',
             matricula: mat,
-            base:     rowBase
+            base:     rowBase,
+            numero_wpp: String(r[9] || '')
           };
           var exists = hist[mat].some(function(a){ return a.id === entry.id; });
           if (!exists) hist[mat].push(entry);
@@ -409,7 +410,7 @@ function Engajamento_() {
 
       // Salvar na planilha Acionamentos
       var sh = { appendRow: function () {} }; try { sh = getOrCreate('Acionamentos',
-        ['datetime','matricula','atendente','canal','motivo','obs','base','nps','id']); } catch (eAba) { Logger.log('Acionamentos: ' + eAba.message); }
+        ['datetime','matricula','atendente','canal','motivo','obs','base','nps','id','numero_wpp']); wppGarantirColuna_(sh, 10); } catch (eAba) { Logger.log('Acionamentos: ' + eAba.message); }
       var _tz = Session.getScriptTimeZone();
       var _now = new Date();
       var entry = {
@@ -424,11 +425,12 @@ function Engajamento_() {
         nps:      body.nps       !== undefined ? body.nps : '',
         nps_tipo: body.nps_tipo  || '',
         matricula: body.matricula || '',
-        base:     base
+        base:     base,
+        numero_wpp: /whats|wpp|zap/i.test(String(body.canal || body.tipo || '')) ? wppIdValido_(body.numero_wpp) : ''
       };
       try {
       sh.appendRow([entry.datetime, entry.matricula, entry.atend, entry.canal,
-                    entry.motivo, entry.obs, entry.base, entry.nps, entry.id]);
+                    entry.motivo, entry.obs, entry.base, entry.nps, entry.id, entry.numero_wpp]);
       } catch (eLinha) { Logger.log('Acionamentos (planilha cheia?): ' + eLinha.message); }
 
       // Atualizar HistoryJSON
@@ -451,12 +453,14 @@ function Engajamento_() {
       var raw  = storeGet(key);
       var hist = raw ? JSON.parse(raw) : {};
       var sh = { appendRow: function () {} }; try { sh = getOrCreate('Acionamentos',
-        ['datetime','matricula','atendente','canal','motivo','obs','base','nps','id']); } catch (eAba) { Logger.log('Acionamentos: ' + eAba.message); }
+        ['datetime','matricula','atendente','canal','motivo','obs','base','nps','id','numero_wpp']); wppGarantirColuna_(sh, 10); } catch (eAba) { Logger.log('Acionamentos: ' + eAba.message); }
 
+      var _wppLote = wppIdValido_(data.numero_wpp);
       entries.forEach(function(e) {
+        e.numero_wpp = /whats|wpp|zap/i.test(String(e.canal || e.tipo || '')) ? (wppIdValido_(e.numero_wpp) || _wppLote) : '';
       try {
         sh.appendRow([e.datetime||'', e.matricula||'', e.atend||'',
-                      e.canal||'', e.motivo||'', e.obs||'', e.base||base, e.nps||'', e.id||'']);
+                      e.canal||'', e.motivo||'', e.obs||'', e.base||base, e.nps||'', e.id||'', e.numero_wpp]);
       } catch (eLinha) { Logger.log('Acionamentos (planilha cheia?): ' + eLinha.message); }
         if (e.matricula) {
           if (!hist[e.matricula]) hist[e.matricula] = [];
@@ -479,18 +483,19 @@ function Engajamento_() {
       storeSet('HistoryJSON_' + base, JSON.stringify(hist));
       // Reconstruir a planilha só nas linhas desta base (as das outras bases ficam como estão), de uma vez
       var sh = getOrCreate('Acionamentos',
-        ['datetime','matricula','atendente','canal','motivo','obs','base','nps','id']);
+        ['datetime','matricula','atendente','canal','motivo','obs','base','nps','id','numero_wpp']);
+      wppGarantirColuna_(sh, 10);
       var lastRow = sh.getLastRow();
-      var outras = lastRow > 1 ? sh.getRange(2, 1, lastRow - 1, 9).getValues().filter(function(r) { return String(r[6] || 'impar') !== base; }) : [];
+      var outras = lastRow > 1 ? sh.getRange(2, 1, lastRow - 1, 10).getValues().filter(function(r) { return String(r[6] || 'impar') !== base; }) : [];
       var novas = [];
       Object.keys(hist).forEach(function(mat) {
         hist[mat].forEach(function(a) {
-          novas.push([a.datetime||'', mat, a.atend||'', a.canal||'', a.motivo||'', a.obs||'', base, a.nps||'', a.id||'']);
+          novas.push([a.datetime||'', mat, a.atend||'', a.canal||'', a.motivo||'', a.obs||'', base, a.nps||'', a.id||'', a.numero_wpp||'']);
         });
       });
       var todas = outras.concat(novas);
-      if (lastRow > 1) sh.getRange(2, 1, lastRow - 1, 9).clearContent();
-      if (todas.length) sh.getRange(2, 1, todas.length, 9).setValues(todas);
+      if (lastRow > 1) sh.getRange(2, 1, lastRow - 1, 10).clearContent();
+      if (todas.length) sh.getRange(2, 1, todas.length, 10).setValues(todas);
       return { ok: true };
     }
 
@@ -610,7 +615,7 @@ function Engajamento_() {
             datetime:dt2, date:normalizarDate(r[0]),
             atend:String(r[2]||''), canal:String(r[3]||''), tipo:String(r[3]||''),
             motivo:String(r[4]||''), obs:String(r[5]||''), nps:String(r[7]||''),
-            nps_tipo:'', matricula:mat, base:String(r[6]||'impar') };
+            nps_tipo:'', matricula:mat, base:String(r[6]||'impar'), numero_wpp:String(r[9]||'') };
           if (!hist[mat].some(function(a){ return a.id===e2.id; })) { hist[mat].push(e2); total++; }
         }
       }

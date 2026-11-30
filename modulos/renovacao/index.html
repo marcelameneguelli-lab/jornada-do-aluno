@@ -13,6 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <script src="../../nucleo/config.js"></script>
 <script src="../../nucleo/api.js"></script>
+<script src="../../nucleo/wpp.js?v=1.10.0"></script>
 <script>
 /* Jornada do Aluno: login, avisos e sessão ficam na tela base */
 window.App = (window.parent && window.parent !== window) ? window.parent.App : null;
@@ -2717,7 +2718,8 @@ function abrirAluno(id) {
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
     <div class="fg">
       <label>Tipo de Acionamento</label>
-      <select id="tipo-ac"><option>WhatsApp</option><option>Ligação</option><option>E-mail</option><option>Presencial</option></select>
+      <select id="tipo-ac" onchange="window._campoWppRenov&&window._campoWppRenov.atualizar()"><option>WhatsApp</option><option>Ligação</option><option>E-mail</option><option>Presencial</option></select>
+      <div id="ac-wpp" style="display:none;margin-top:8px"></div>
     </div>
     <div class="fg">
       <label>Colaborador</label>
@@ -2833,6 +2835,7 @@ function abrirAluno(id) {
   </div>`:''}
 </div>`;
 
+  if (window.Wpp) window._campoWppRenov = Wpp.campo(document.getElementById('ac-wpp'), { canal: function () { return (document.getElementById('tipo-ac') || {}).value || ''; }, estiloSelect: 'width:100%;margin-top:4px', estiloLabel: 'display:block;font-size:12px;font-weight:600' });
   abModal('m-aluno');
 }
 
@@ -2938,6 +2941,7 @@ function abrirEnvioModal(canal, tplId) {
   <label>Seu nome (colaborador)</label>
   <input type="text" id="colab-envio" ${S.perfil==='admin'?'':'readonly'} value="${S.colab}" placeholder="Seu nome" style="width:100%">
 </div>
+<div class="fg" id="envio-wpp" style="display:none"></div>
 ${canal==='wpp'?`<div style="background:#E8FBF0;border:1px solid #25D366;border-radius:8px;padding:11px;font-size:13px">
   <strong style="color:#128C7E">💬 Como enviar via WhatsApp:</strong><br>
   1. Clique em "Confirmar Envio" abaixo<br>
@@ -2951,6 +2955,7 @@ ${canal==='email'?`<div style="background:#FDE8E8;border:1px solid #EA4335;borde
   ✉️️ O envio de e-mail utilizará seu cliente de e-mail padrão ou integração SMTP configurada.
 </div>`:''}`;
 
+  if (window.Wpp) window._campoWppEnvio = Wpp.campo(document.getElementById('envio-wpp'), { canal: function () { return envioCtx.canal === 'wpp' ? 'WhatsApp' : envioCtx.canal; }, estiloSelect: 'width:100%;margin-top:4px', estiloLabel: 'display:block;font-size:12px;font-weight:600' });
   abModal('m-envio');
 }
 
@@ -3821,6 +3826,8 @@ function salvarAcionamento() {
   const obsEl=document.getElementById('obs-ac');
   const obs=(obsEl?.value||'').trim();
   // ★ OBSERVAÇÃO OBRIGATÓRIA
+  var _erroWpp = window._campoWppRenov ? window._campoWppRenov.validar() : '';
+  if(_erroWpp) { mostrarToast('&#9888;️ ' + _erroWpp); window._salvandoAcionamento = false; return; }
   if(!obs) {
     if(obsEl) { obsEl.classList.add('obs-required'); obsEl.focus(); }
     const errEl=document.getElementById('obs-error');
@@ -3853,6 +3860,7 @@ function salvarAcionamento() {
   document.getElementById('sb-colab').textContent=colab;
   var _tsAc = Date.now();
   const novoAc = {id:_tsAc, alunoId:a.id, nomeAluno:a.nome||'', tipo, colab, obs:obsFinal, objecao, objecaoDet, fuData, fuTipo,
+    numero_wpp: window._campoWppRenov ? window._campoWppRenov.valor() : '',
     fuPara: fuData ? fuPara : '',
     fuStatus:fuData?'Agendado':'OK', data:new Date().toLocaleDateString('pt-BR'),
     hora:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),
@@ -4807,6 +4815,8 @@ function confirmarEnvio() {
     }
   }
 
+  var _erroWppEnv = window._campoWppEnvio ? window._campoWppEnvio.validar() : '';
+  if(_erroWppEnv) { mostrarToast('&#9888;️ ' + _erroWppEnv); return; }
   const destManual = document.getElementById('dest-manual')?.value || '';
   const gasUrl = localStorage.getItem('gasUrl');
 
@@ -4819,7 +4829,7 @@ function confirmarEnvio() {
   const acEnvio = { id:_ts+1, alunoId:a.id, nomeAluno:a.nome||'', tipo:canal==='wpp'?'WhatsApp':canal==='email'?'E-mail':'SMS',
     colab, obs:'Template: '+(tpl?.nome||'manual'), data:new Date().toLocaleDateString('pt-BR'),
     hora:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),
-    fuData:'', fuTipo:'', fuStatus:'OK', stAl:a.status, _ts:_ts+1 };
+    fuData:'', fuTipo:'', fuStatus:'OK', stAl:a.status, _ts:_ts+1, numero_wpp: canal==='wpp' && window._campoWppEnvio ? window._campoWppEnvio.valor() : '' };
   ACIONAMENTOS.push(acEnvio);
   pushEnvioGAS(novoEnvio);
   pushAcionamentoGAS(acEnvio);
@@ -6811,6 +6821,7 @@ function renderLoteConfig() {
     ${tpls.map(function(t){ return '<option value="'+t.id+'">'+t.nome+'</option>'; }).join('')}
   </select>
 </div>
+<div class="fg" id="lote-wpp" style="margin-top:10px;display:none"></div>
 ${c==='email' ? `<div class="fg" style="margin-top:10px"><div class="lb" style="font-size:12px;font-weight:700;margin-bottom:4px">Assunto</div>
   <input id="lote-assunto" style="width:100%" oninput="loteAtualizarPreview()" value="[Estácio] Renovação de Matrícula · Prazo {prazo}"></div>` : ''}
 <div class="fg" style="margin-top:10px">
@@ -6829,6 +6840,7 @@ ${c==='email' ? `<div class="fg" style="margin-top:10px"><div class="lb" style="
   document.getElementById('m-lote-footer').innerHTML = `
 <button class="btn bs" onclick="fecharEnvioLote()">Cancelar</button>
 <button class="btn ${c==='wpp'?'bwa':'bem'}" onclick="loteIniciar()">${c==='wpp'?'▶ Iniciar fila do WhatsApp':'⬇ Gerar planilha para mala direta'}</button>`;
+  if (window.Wpp) window._campoWppLote = Wpp.campo(document.getElementById('lote-wpp'), { canal: function () { return LOTE.canal === 'wpp' ? 'WhatsApp' : LOTE.canal; }, rotulo: 'Número do WhatsApp da SSA (vale para o lote todo)', estiloSelect: 'width:100%;margin-top:4px', estiloLabel: 'display:block;font-size:12px;font-weight:700' });
   var sel = document.getElementById('lote-tpl');
   if(LOTE.preset) {
     // Boas-vindas: mensagem pronta, todos são renovados (não excluir)
@@ -6907,7 +6919,7 @@ function loteRegistrar(a, canal, msg, tplNome) {
   ENVIOS.push(env); pushEnvioGAS(env);
   var ac = { id:ts+1, alunoId:a.id, nomeAluno:a.nome||'', tipo: canal==='wpp'?'WhatsApp':'E-mail',
     colab:S.colab||'Envio em lote', obs:'Envio em lote: '+tplNome, data:hoje, hora:hora,
-    fuData:'', fuTipo:'', fuStatus:'OK', stAl:a.status, _ts:Date.now() };
+    fuData:'', fuTipo:'', fuStatus:'OK', stAl:a.status, _ts:Date.now(), numero_wpp: canal==='wpp' ? (LOTE.numero_wpp || '') : '' };
   ACIONAMENTOS.push(ac); pushAcionamentoGAS(ac);
 }
 
@@ -6916,6 +6928,9 @@ function loteIniciar() {
   if(!msg) { mostrarToast('&#9888;️ Escreva a mensagem.'); return; }
   var r = loteListaFinal();
   if(!r.validos.length) { mostrarToast('&#9888;️ Nenhum aluno para receber.'); return; }
+  var _erroWppLote = window._campoWppLote ? window._campoWppLote.validar() : '';
+  if(_erroWppLote) { mostrarToast('&#9888;️ ' + _erroWppLote); return; }
+  LOTE.numero_wpp = window._campoWppLote ? window._campoWppLote.valor() : '';
   var selTpl = document.getElementById('lote-tpl');
   LOTE.msg = msg;
   LOTE.assunto = (document.getElementById('lote-assunto')?.value || '').trim() || '[Estácio] Renovação de Matrícula';

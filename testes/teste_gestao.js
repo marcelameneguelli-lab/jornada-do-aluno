@@ -7,9 +7,11 @@ g.configurar(); const sh=g._ss.getSheetByName('usuarios');
 sh.appendRow(['Marcela','marques.marcela@estacio.br','admin','todos','sim']);
 sh.appendRow(['Yasmin','yasmin@estacio.br','coordenador','todos','sim']);
 sh.appendRow(['Felipe','felipe@estacio.br','atendente','todos','sim']);
+sh.appendRow(['Pedro Apoio','pedro@estacio.br','apoio','todos','sim']);
 g.gerarSenhas();
 const login=(email,linha,nova)=>{ const p=sh.d[linha-1][6]; const e=post({acao:'nucleo.entrar',email,senha:p}); return post({acao:'nucleo.trocar_senha',token:e.token,atual:p,nova}).token; };
 const tM=login('marques.marcela@estacio.br',2,'Senha2026a'), tY=login('yasmin@estacio.br',3,'Senha2026b'), tF=login('felipe@estacio.br',4,'Senha2026c');
+const tP=login('pedro@estacio.br',5,'Senha2026p'); // perfil Apoio: não importa bases (atendente pode, desde 25/11/2026)
 // dados do dia em cada sistema
 g.renovacao_configurarPlanilha();
 post({acao:'renovacao.importar_alunos',token:tY,ciclo:'2026.1',alunos:[1,2].map(i=>({id:'R'+i,nome:'R'+i,matricula:'1'+i,ciclo:'2026.1',status:'pendente'}))});
@@ -20,10 +22,10 @@ post({acao:'financeiro.registrar',token:tF,reg:{matricula:'1',obs:'ok',canal:'Li
 post({acao:'provas.registrar',token:tY,reg:{matricula:'2',obs:'ok',fu_data:'2020-01-01'}});
 post({acao:'formandos.ops',token:tY,ops:[{op:'set',col:'activity',id:'x1',data:{ts:Date.now(),who:'Yasmin',field:'doc'}}]});
 t('Central de Bases resume as bases', ()=>{ const r=post({acao:'nucleo.bases_resumo',token:tY}); assert(r.ok,JSON.stringify(r)); assert.equal(r.engajamento.impar.total,3); assert(r.engajamento.impar.ts>0); assert.equal(r.engajamento.par.total,0); assert.equal(r.renovacao.ciclos['2026.1'],2,JSON.stringify(r.renovacao)); assert.deepEqual(r.erros,[]); });
-t('Central de Bases só para gestão', ()=>{ assert.equal(post({acao:'nucleo.bases_resumo',token:tF}).permissao,false); });
+t('Central de Bases: gestão e atendente sim, Apoio não', ()=>{ assert.equal(post({acao:'nucleo.bases_resumo',token:tP}).permissao,false); assert(post({acao:'nucleo.bases_resumo',token:tF}).ok); });
 let prev;
 t('relatório junta todos os sistemas por atendente', ()=>{ prev=post({acao:'nucleo.relatorio_previa',token:tM}); assert(prev.ok,JSON.stringify(prev)); const h=prev.html;
-  ['Renovação','Engajamento','Financeiro','Provas','Formandos','Felipe','Yasmin'].forEach(x=>assert(h.includes(x),'faltou '+x)); assert(h.includes('1 marcado(s) como renovado(s)')); assert(h.includes('Provas: 1'),'follow-up atrasado'); assert(h.includes('Acessaram a Jornada hoje (3)'),h.match(/Acessaram[^<]*/)[0]); assert(!h.includes('Não foi possível ler'), h.match(/Não foi possível ler[^<]*/)); });
+  ['Renovação','Engajamento','Financeiro','Provas','Formandos','Felipe','Yasmin'].forEach(x=>assert(h.includes(x),'faltou '+x)); assert(h.includes('1 marcado(s) como renovado(s)')); assert(h.includes('Provas: 1'),'follow-up atrasado'); assert(h.includes('Acessaram a Jornada hoje (4)'),h.match(/Acessaram[^<]*/)[0]); assert(!h.includes('Não foi possível ler'), h.match(/Não foi possível ler[^<]*/)); });
 t('total geral confere (Renovação 1 + Engajamento 1 + Financeiro 1 + Provas 1 + Formandos 1)', ()=>{ assert(prev.html.includes('5 acionamento(s)'), prev.html.match(/\d+ acionamento\(s\)/)[0]); });
 t('relatório só para admin', ()=>{ assert.equal(post({acao:'nucleo.relatorio_previa',token:tY}).permissao,false); });
 t('enviar agora manda e-mail para o endereço configurado', ()=>{ const r=post({acao:'nucleo.relatorio_enviar',token:tM}); assert(r.ok); assert.equal(g._ultimoEmail.to,'marques.marcela@estacio.br'); assert.match(g._ultimoEmail.subject,/Relatório do dia/); });
@@ -34,7 +36,7 @@ console.log(`\n${ok} testes da gestão passaram`);
 t('NPS: importar só gestão, sem duplicar, entra no relatório', ()=>{
   const lote=[{id:'91.0',matricula:'1',nota:'2',NOM_ALUNO:'X'},{id:'92',matricula:'2',nota:'10'},{id:'93',matricula:''}];
   assert.equal(post({acao:'nucleo.usuario_salvar',token:tM,usuario:{nome:'Felipe',email:'felipe@estacio.br',perfil:'atendente',sistemas:['nps']}}).ok,true);
-  assert.equal(post({acao:'nps.importar',token:tF,respostas:lote}).permissao,false);
+  assert.equal(post({acao:'nps.importar',token:tP,respostas:lote}).permissao,false);
   let r=post({acao:'nps.importar',token:tY,respostas:lote}); assert.equal(r.novas,2); r=post({acao:'nps.importar',token:tY,respostas:lote}); assert.equal(r.novas,0); assert.equal(r.atualizadas,2);
   const rs=post({acao:'nps.respostas',token:tF}); assert.deepEqual(rs.dados.map(x=>x.id).sort(),['91','92']);
   post({acao:'nps.registrar',token:tF,reg:{matricula:'91',obs:'liguei',resultado:'Dor resolvida'}});

@@ -42,6 +42,7 @@ function Formandos_() {
         if ((o.col === 'activity' || o.col === 'contacts') && o.data && typeof o.data === 'object') {
           const imp = admin && String(o.data.who || '').indexOf('(importação)') >= 0;
           o.data.who = eu.nome + (imp ? ' (importação)' : '');
+          if (o.col === 'contacts' && o.data.numero_wpp) o.data.numero_wpp = wppIdValido_(o.data.numero_wpp);
         }
       }
       return '';

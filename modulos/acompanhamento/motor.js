@@ -248,6 +248,7 @@
     abrirModal(`<h2>Mensagem em lote · ${esc(canal)}</h2>
       <p class="dica">${alunos.length} aluno(s). Variáveis: ${vars.map(esc).join(' ')}. Cada envio abre uma janela (${canal === 'WhatsApp' ? 'WhatsApp Web' : 'seu e-mail'}) e fica registrado como acionamento em seu nome.</p>
       ${canal === 'E-mail' ? `<label>Assunto<input id="lote-assunto" value="${esc(CFG.lote.assunto || CFG.nome)}"></label>` : ''}
+      <div id="lote-wpp"></div>
       <label>Mensagem<textarea id="lote-msg" rows="8">${esc(modelo)}</textarea></label>
       <p class="dica" id="lote-exemplo"></p>
       <p class="erro" id="lote-erro"></p>
@@ -258,7 +259,11 @@
     };
     const exemplo = () => { $('#lote-exemplo').textContent = 'Exemplo (' + capNome(alunos[0].NOM_ALUNO) + '): ' + montar(alunos[0]).slice(0, 220); };
     $('#lote-msg').oninput = exemplo; exemplo();
+    const campoWpp = Wpp.campo($('#lote-wpp'), { canal: () => canal, rotulo: 'Número do WhatsApp da SSA (vale para o lote todo)' });
     $('#lote-enviar').onclick = async () => {
+      const erroWpp = campoWpp.validar();
+      if (erroWpp) { $('#lote-erro').textContent = erroWpp; return; }
+      const numeroWpp = campoWpp.valor();
       if (!$('#lote-msg').value.trim()) { $('#lote-erro').textContent = 'Escreva a mensagem.'; return; }
       const assunto = $('#lote-assunto') ? $('#lote-assunto').value : '';
       const b = $('#lote-enviar'); b.disabled = true;
@@ -270,7 +275,7 @@
         b.textContent = `Enviando ${i + 1} de ${alunos.length}...`;
         window.open(canal === 'WhatsApp' ? `https://wa.me/55${tel}?text=${encodeURIComponent(msg)}` : `mailto:${email}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(msg)}`, '_blank');
         const reg = { id: 'l' + Date.now() + Math.random().toString(36).slice(2, 7), matricula: m, aluno: r.NOM_ALUNO, base: CFG.fonte ? (r.base_engajamento || '') : E.base,
-          canal, resultado: CFG.lote.resultado || 'Mensagem enviada', obs: 'Mensagem em lote: ' + msg.slice(0, 300), fu_data: '' };
+          canal, numero_wpp: numeroWpp, resultado: CFG.lote.resultado || 'Mensagem enviada', obs: 'Mensagem em lote: ' + msg.slice(0, 300), fu_data: '' };
         try { const r2 = await chamar('registrar', { reg }); if (r2 && r2.ok) { E.regs[reg.id] = Object.assign(reg, { atendente: eu().nome, criado: Date.now(), atualizado: Date.now(), fu_status: '' }); ok++; } } catch (e) { if (e.auth) return; }
         await new Promise((res) => setTimeout(res, 1500));
       }
@@ -331,7 +336,7 @@
         <div class="botoes" style="margin-top:0"><button class="btn mini" id="btn-ficha">Salvar acompanhamento</button></div>
         ${E.fichas[m] ? `<p class="dica">Atualizado por ${esc(E.fichas[m].quem)} em ${dataCurta(E.fichas[m].atualizado)}</p>` : ''}` : ''}
       <div class="secao">Histórico neste sistema (${rs.length})</div>
-      <div class="hist">${rs.map((x) => `<div><b>${esc(x.resultado || x.canal)}</b> · ${esc(x.canal)} <small>· ${esc(x.atendente)} · ${dataCurta(x.criado)}</small><br>${esc(x.obs)}
+      <div class="hist">${rs.map((x) => `<div><b>${esc(x.resultado || x.canal)}</b> · ${esc(x.canal)}${Wpp.ehWpp(x.canal) && Wpp.ativos().length + (x.numero_wpp ? 1 : 0) ? ' (' + esc(Wpp.nome(x.numero_wpp)) + ')' : ''} <small>· ${esc(x.atendente)} · ${dataCurta(x.criado)}</small><br>${esc(x.obs)}
         ${x.fu_data ? `<br><small>Follow-up ${dataBR(x.fu_data)}: ${x.fu_status === 'feito' ? 'concluído' : 'pendente'}</small>` : ''}</div>`).join('') || '<p class="dica">Nenhum acionamento ainda.</p>'}</div>
       ${CFG.historicoEngajamento && (E.hist[m] || []).length ? `<div class="secao">Acionamentos no Engajamento (${E.hist[m].length})</div>
       <div class="hist">${E.hist[m].slice().sort((p, q) => q.ms - p.ms).slice(0, 8).map((x) => `<div><b>${esc(x.resultado || x.canal)}</b> · ${esc(x.canal)} <small>· ${esc(x.atend)} · ${dataAA(x.ms)} · ${esc(x.origem)}</small></div>`).join('')}</div>` : ''}
@@ -341,6 +346,7 @@
           <label>Canal<select name="canal">${CANAIS.map((c) => `<option>${c}</option>`).join('')}</select></label>
           <label>Resultado<select name="resultado">${CFG.resultados.map((c) => `<option>${esc(c)}</option>`).join('')}</select></label>
         </div>
+        <div id="ac-wpp"></div>
         <label>Observação (obrigatória)<textarea name="obs" required placeholder="O que foi conversado"></textarea></label>
         <label>Próximo contato (follow-up, opcional)<input type="date" name="fu" min="${hoje}"></label>
         <p class="erro" id="ac-erro"></p>
@@ -371,13 +377,17 @@
       } catch (e) { if (!e.auth) aviso(e.message, 'erro'); }
       bf.disabled = false;
     };
+    const fAc = $('#form-ac'), campoWpp = Wpp.campo($('#ac-wpp'), { canal: () => fAc.canal.value });
+    fAc.canal.addEventListener('change', campoWpp.atualizar);
     $('#form-ac').onsubmit = async (ev) => {
       ev.preventDefault();
       const f = ev.target, btn = $('#btn-ac');
+      const erroWpp = campoWpp.validar();
+      if (erroWpp) { $('#ac-erro').textContent = erroWpp; return; }
       if (!f.obs.value.trim()) { $('#ac-erro').textContent = 'Preencha a observação do atendimento.'; return; }
       btn.disabled = true; btn.textContent = 'Registrando...';
       const reg = { id: 'a' + Date.now() + Math.random().toString(36).slice(2, 7), matricula: m, aluno: r.NOM_ALUNO, base: CFG.fonte ? (r.base_engajamento || '') : E.base,
-        canal: f.canal.value, resultado: f.resultado.value, obs: f.obs.value.trim(), fu_data: f.fu.value };
+        canal: f.canal.value, numero_wpp: campoWpp.valor(), resultado: f.resultado.value, obs: f.obs.value.trim(), fu_data: f.fu.value };
       try {
         const r2 = await chamar('registrar', { reg: reg });
         if (!r2.ok) throw new Error(r2.erro || 'Não foi possível registrar.');

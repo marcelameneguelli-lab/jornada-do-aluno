@@ -166,6 +166,20 @@ function contatoBaseDrawer(s) {
 })();
 </script>
 </body>""")
+# 4c. número do WhatsApp da SSA no registro de contato (só quando o canal é WhatsApp e há números cadastrados)
+s=troca(s,'<script src="../../nucleo/api.js"></script>\n<script>/* Jornada','<script src="../../nucleo/api.js"></script>\n<script src="../../nucleo/wpp.js?v=1.10.0"></script>\n<script>/* Jornada')
+s=troca(s,"""placeholder="Ex.: vai enviar até sexta"></div>
+        </div>""","""placeholder="Ex.: vai enviar até sexta"></div>
+        </div>
+        <div id="c-wpp" class="d-field" style="margin-top:10px"></div>""")
+s=troca(s,"""  document.getElementById('c-canal').selectedIndex = 0;""","""  document.getElementById('c-canal').selectedIndex = 0;
+  if (window.Wpp) { const cc = document.getElementById('c-canal'); window._campoWpp = Wpp.campo(document.getElementById('c-wpp'), { canal: () => cc.value, classeSelect: 'd-input', estiloSelect: 'margin-top:4px' }); cc.onchange = window._campoWpp.atualizar; }""")
+s=troca(s,"""  if (!resumo) { showToast('Descreva o que foi feito ou combinado'); document.getElementById('c-resumo').focus(); return; }""","""  if (!resumo) { showToast('Descreva o que foi feito ou combinado'); document.getElementById('c-resumo').focus(); return; }
+  const erroWpp = window._campoWpp ? window._campoWpp.validar() : '';
+  if (erroWpp) { showToast(erroWpp); return; }""")
+s=troca(s,"""    canal: document.getElementById('c-canal').value,""","""    canal: document.getElementById('c-canal').value,
+    numero_wpp: window._campoWpp ? window._campoWpp.valor() : '',""")
+s=troca(s,"""<div class="tl-head"><strong>${esc(it.who||'Equipe')}</strong>, ${esc(it.canal||'contato')}, ${when}</div>""","""<div class="tl-head"><strong>${esc(it.who||'Equipe')}</strong>, ${esc(it.canal||'contato')}${it.numero_wpp && window.Wpp ? ' (' + esc(Wpp.nome(it.numero_wpp)) + ')' : ''}, ${when}</div>""")
 # 5. o service worker é o da Jornada (não registra outro)
 s=troca(s,"if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {","if (false) { // Jornada: service worker único na tela base")
 os.makedirs('/home/claude/jornada/app/modulos/formandos',exist_ok=True)

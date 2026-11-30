@@ -13,7 +13,7 @@ with sync_playwright() as p:
     pg.goto(B); pg.fill('#login-email','angelica@estacio.br'); pg.fill('#login-senha',prov['atend']); pg.click('#btn-entrar')
     pg.wait_for_selector('#form-troca:not([hidden])'); pg.fill('#troca-atual',prov['atend']); pg.fill('#troca-nova','Teste2026a'); pg.fill('#troca-conf','Teste2026a'); pg.click('#form-troca button.primario')
     pg.wait_for_function("document.body.dataset.tela==='app'")
-    assert pg.locator('.card-sistema.ferramenta').count()==3; ok('Início mostra as 3 ferramentas da equipe')
+    nf=pg.evaluate('JORNADA.ferramentas.length'); assert pg.locator('.card-sistema.ferramenta').count()==nf; ok(f'Início mostra as {nf} ferramentas da equipe')
     assert pg.locator('#menu a[href="#/f/tarefas"]').count()==1; ok('menu tem Calendário, Tarefas e Tutoriais')
     for f,txt in [('tarefas','Tarefas'),('calendario','Calendário'),('tutoriais','Tutoriais')]:
         pg.goto(B+'#/f/'+f); pg.wait_for_timeout(2500)
