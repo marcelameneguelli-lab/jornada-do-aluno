@@ -471,7 +471,6 @@ window.addEventListener('unhandledrejection', function(e) {
     <a onclick="ir('alunos')"><span class="ic">🎓</span> Alunos <span class="ndot" id="nd-alunos" style="display:none"></span></a>
     <a onclick="ir('envios')"><span class="ic">📤</span> Central de Envios</a>
     <a onclick="ir('followup')" title="Follow-ups de hoje e atrasados"><span class="ic">🔔</span> Follow-Up <span class="sb-badge vm" id="nd-fu" style="display:none"></span></a>
-    <a onclick="abrirRecados()" title="Recados pendentes para você"><span class="ic">📌</span> Recados <span class="sb-badge la" id="nd-recados" style="display:none"></span></a>
     <a onclick="ir('boasvindas')" title="Renovados aguardando boas-vindas"><span class="ic">🎉</span> Boas-vindas <span class="sb-badge vd" id="nd-bv" style="display:none"></span></a>
     <div id="sec-gestao">
       <div class="sb-sec sb-sec-tg" onclick="toggleSecaoGestao()">Gestão <span id="sec-gestao-seta">▾</span></div>
@@ -1953,7 +1952,8 @@ function rDash() {
   const ren  = alunosPer.filter(a=>a.status==='Renovado').length;
   const neg  = alunosPer.filter(a=>a.status==='Em negociação').length;
   const pen  = alunosPer.filter(a=>a.status==='Pendente').length;
-  const eva  = alunosPer.filter(a=>a.status==='Evadido').length;
+  const eva  = alunosPer.filter(a=>a.status==='Evadido'||a.status==='Trancamento').length;
+  const evaTranc = alunosPer.filter(a=>a.status==='Trancamento').length;
   const tot  = alunosPer.length;
   const tx   = fmtPct(pct2(ren, tot));
 
@@ -2069,7 +2069,7 @@ function buCard(label, emoji, color, st) {
   <div class="cm vd"><div class="lb">Renovados</div><div class="vl">${ren}</div><div class="sb2">${tx} de conversão</div></div>
   <div class="cm la"><div class="lb">Em negociação</div><div class="vl">${neg}</div><div class="sb2">Acompanhar</div></div>
   <div class="cm"><div class="lb">Pendentes</div><div class="vl">${pen}</div><div class="sb2">Acionar agora</div></div>
-  <div class="cm vm"><div class="lb">Evadidos</div><div class="vl">${eva}</div><div class="sb2">Monitorar</div></div>
+  <div class="cm vm"><div class="lb">Evadidos</div><div class="vl">${eva}</div><div class="sb2">${evaTranc ? 'inclui ' + evaTranc + ' trancamento' + (evaTranc > 1 ? 's' : '') : 'Monitorar'}</div></div>
   <div class="cm"><div class="lb">Envios Hoje</div><div class="vl">${enviosHoje}</div><div class="sb2">WhatsApp/Email/SMS</div></div>
   <div class="cm"><div class="lb">Total Base</div><div class="vl">${tot}</div><div class="sb2">${tot} alunos no período</div></div>
 </div>
@@ -5735,7 +5735,7 @@ function renderAdmin() {
   const renovados    = ALUNOS.filter(a=>a.status==='Renovado').length;
   const negociando   = ALUNOS.filter(a=>a.status==='Em negociação').length;
   const pendentes    = ALUNOS.filter(a=>a.status==='Pendente').length;
-  const evadidos     = ALUNOS.filter(a=>a.status==='Evadido').length;
+  const evadidos     = ALUNOS.filter(a=>a.status==='Evadido'||a.status==='Trancamento').length;
 
   // Tamanho dos dados
   const sizeAlunos  = JSON.stringify(ALUNOS).length;
@@ -7232,14 +7232,15 @@ function dadosEvasao() {
       baseBU[bu] = (baseBU[bu]||0) + 1; baseMod[mod] = (baseMod[mod]||0) + 1; baseCurso[cur] = (baseCurso[cur]||0) + 1;
       var u = ult[String(a.id)];
       var st = csvRenovado(a) ? 'Renovado' : (u ? u.st : statusBaseCsv(a));
-      if(st !== 'Evadido') return;
+      if(st !== 'Evadido' && st !== 'Trancamento') return; // trancamento indicado também é evasão
       var ob = ultimaObjecaoAluno(a.id, acs);
       linhas.push({
         ciclo: c, id: String(a.id), nome: a.nome || '', curso: cur, bu: bu, modalidade: mod,
         periodo: a.periodo || '', safra: a.safra || '', divTotal: Number(a.divTotal) || 0,
         objecao: ob ? ob.obj : '', detalhe: ob ? ob.det : '',
         colab: ob ? ob.colab : (u ? u.colab || '' : ''), data: ob ? ob.data : (u ? u.data || '' : ''),
-        origem: u && u.st === 'Evadido' ? 'CRM' : 'Base CSV',
+        situacao: st,
+        origem: u && u.st === st ? 'CRM' : 'Base CSV',
       });
     });
   });
@@ -7340,7 +7341,7 @@ function rEvasao() {
 <div id="ev-print">
 <div style="font-size:12px;color:var(--ct);margin-bottom:10px">Relatório de evasão · ${escEv(cicloTxt)} · gerado em ${new Date().toLocaleString('pt-BR')}</div>
 <div class="ev-grid">
-  <div class="ev-kpi"><div class="l">Evadidos</div><div class="n" style="color:var(--vm)">${L.length}</div><div class="l">${fmtPct(pct2(L.length, D.baseTotal))} da base (${D.baseTotal})</div></div>
+  <div class="ev-kpi"><div class="l">Evadidos</div><div class="n" style="color:var(--vm)">${L.length}</div><div class="l">${fmtPct(pct2(L.length, D.baseTotal))} da base (${D.baseTotal})${L.filter(function(l){return l.situacao==='Trancamento';}).length ? ' · ' + L.filter(function(l){return l.situacao==='Trancamento';}).length + ' por trancamento' : ''}</div></div>
   <div class="ev-kpi"><div class="l">Com objeção</div><div class="n" style="color:var(--az)">${comObj.length}</div><div class="l">${fmtPct(pct2(comObj.length, L.length))} dos evadidos</div></div>
   <div class="ev-kpi"><div class="l">Sem objeção</div><div class="n" style="color:var(--la)">${semObj.length}</div><div class="l">pendente de registro</div></div>
   <div class="ev-kpi"><div class="l">Dívida média</div><div class="n" style="font-size:20px">R$ ${fmtVal(divMedia)}</div><div class="l">${comDivida} com dívida</div></div>
@@ -7361,7 +7362,7 @@ ${matriz ? `<div class="ev-card"><div class="ev-tit">Objeção × BU</div><table
 <div style="max-height:460px;overflow:auto">
 <table class="ev-tb"><tr><th>Aluno</th><th>Curso</th><th>BU</th><th>Objeção</th><th>Detalhe</th><th>Atendente</th><th>Data</th><th>Dívida</th><th class="noprint"></th></tr>
 ${L.sort(function(a,b){ return (a.objecao?1:0)-(b.objecao?1:0) || a.nome.localeCompare(b.nome); }).map(function(l){
-  return '<tr><td><strong>'+escEv(l.nome)+'</strong><br><span style="font-size:10px;color:var(--ct)">'+escEv(l.id)+(window._evCiclo==='todos'?' · '+l.ciclo:'')+' · '+l.origem+'</span></td>'
+  return '<tr><td><strong>'+escEv(l.nome)+'</strong><br><span style="font-size:10px;color:var(--ct)">'+escEv(l.id)+(window._evCiclo==='todos'?' · '+l.ciclo:'')+' · '+l.origem+'</span>'+(l.situacao==='Trancamento'?' <span class="badge bcz" style="font-size:10px">Trancamento</span>':'')+'</td>'
     +'<td>'+escEv(l.curso)+'</td><td>'+escEv(l.bu)+'</td>'
     +'<td>'+(l.objecao?escEv(l.objecao):'<span style="color:var(--la);font-weight:700">não registrada</span>')+'</td>'
     +'<td style="font-size:11px">'+escEv(l.detalhe)+'</td><td>'+escEv(l.colab)+'</td><td>'+escEv(l.data)+'</td>'
@@ -7375,10 +7376,10 @@ ${L.sort(function(a,b){ return (a.objecao?1:0)-(b.objecao?1:0) || a.nome.localeC
 function exportarEvasaoCSV() {
   var L = dadosEvasao().linhas;
   if(!L.length) { mostrarToast('Nenhum evadido para exportar.'); return; }
-  var hd = ['Ciclo','Matrícula','Nome','Curso','BU','Modalidade','Período','Safra','Objeção','Detalhe','Atendente','Data registro','Dívida total','Origem'];
+  var hd = ['Ciclo','Matrícula','Nome','Curso','BU','Modalidade','Período','Safra','Objeção','Detalhe','Atendente','Data registro','Dívida total','Origem','Situação'];
   var q = function(v){ return '"' + String(v == null ? '' : v).replace(/"/g,'""') + '"'; };
   var csv = [hd.join(';')].concat(L.map(function(l){
-    return [l.ciclo,l.id,l.nome,l.curso,l.bu,l.modalidade,l.periodo,l.safra,l.objecao||'Não registrada',l.detalhe,l.colab,l.data,fmtVal(l.divTotal),l.origem].map(q).join(';');
+    return [l.ciclo,l.id,l.nome,l.curso,l.bu,l.modalidade,l.periodo,l.safra,l.objecao||'Não registrada',l.detalhe,l.colab,l.data,fmtVal(l.divTotal),l.origem,l.situacao||'Evadido'].map(q).join(';');
   })).join('\r\n');
   var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
   var a = document.createElement('a');

@@ -198,6 +198,22 @@ s=troca(s,"""    fuData:'', fuTipo:'', fuStatus:'OK', stAl:a.status, _ts:Date.no
   ACIONAMENTOS.push(ac); pushAcionamentoGAS(ac);""","""    fuData:'', fuTipo:'', fuStatus:'OK', stAl:a.status, _ts:Date.now(), numero_wpp: canal==='wpp' ? (LOTE.numero_wpp || '') : '' };
   ACIONAMENTOS.push(ac); pushAcionamentoGAS(ac);""")
 
+# 6d. (30/11/2026) Recados saem do menu de Atendimento; aluno indicado como Trancamento conta como evadido
+#     no Dashboard e aparece no menu Evasão (Gestão), marcado como trancamento.
+s=troca(s,"""    <a onclick="abrirRecados()" title="Recados pendentes para você"><span class="ic">📌</span> Recados <span class="sb-badge la" id="nd-recados" style="display:none"></span></a>
+""","")
+s=troca(s,"""  const eva  = alunosPer.filter(a=>a.status==='Evadido').length;""","""  const eva  = alunosPer.filter(a=>a.status==='Evadido'||a.status==='Trancamento').length;
+  const evaTranc = alunosPer.filter(a=>a.status==='Trancamento').length;""")
+s=troca(s,"""  <div class="cm vm"><div class="lb">Evadidos</div><div class="vl">${eva}</div><div class="sb2">Monitorar</div></div>""","""  <div class="cm vm"><div class="lb">Evadidos</div><div class="vl">${eva}</div><div class="sb2">${evaTranc ? 'inclui ' + evaTranc + ' trancamento' + (evaTranc > 1 ? 's' : '') : 'Monitorar'}</div></div>""")
+s=troca(s,"""  const evadidos     = ALUNOS.filter(a=>a.status==='Evadido').length;""","""  const evadidos     = ALUNOS.filter(a=>a.status==='Evadido'||a.status==='Trancamento').length;""")
+s=troca(s,"""      if(st !== 'Evadido') return;""","""      if(st !== 'Evadido' && st !== 'Trancamento') return; // trancamento indicado também é evasão""")
+s=troca(s,"""        origem: u && u.st === 'Evadido' ? 'CRM' : 'Base CSV',""","""        situacao: st,
+        origem: u && u.st === st ? 'CRM' : 'Base CSV',""")
+s=troca(s,"""  <div class="ev-kpi"><div class="l">Evadidos</div><div class="n" style="color:var(--vm)">${L.length}</div><div class="l">${fmtPct(pct2(L.length, D.baseTotal))} da base (${D.baseTotal})</div></div>""","""  <div class="ev-kpi"><div class="l">Evadidos</div><div class="n" style="color:var(--vm)">${L.length}</div><div class="l">${fmtPct(pct2(L.length, D.baseTotal))} da base (${D.baseTotal})${L.filter(function(l){return l.situacao==='Trancamento';}).length ? ' · ' + L.filter(function(l){return l.situacao==='Trancamento';}).length + ' por trancamento' : ''}</div></div>""")
+s=troca(s,"""+(window._evCiclo==='todos'?' · '+l.ciclo:'')+' · '+l.origem+'</span></td>'""","""+(window._evCiclo==='todos'?' · '+l.ciclo:'')+' · '+l.origem+'</span>'+(l.situacao==='Trancamento'?' <span class="badge bcz" style="font-size:10px">Trancamento</span>':'')+'</td>'""")
+s=troca(s,"""  var hd = ['Ciclo','Matrícula','Nome','Curso','BU','Modalidade','Período','Safra','Objeção','Detalhe','Atendente','Data registro','Dívida total','Origem'];""","""  var hd = ['Ciclo','Matrícula','Nome','Curso','BU','Modalidade','Período','Safra','Objeção','Detalhe','Atendente','Data registro','Dívida total','Origem','Situação'];""")
+s=troca(s,"""    return [l.ciclo,l.id,l.nome,l.curso,l.bu,l.modalidade,l.periodo,l.safra,l.objecao||'Não registrada',l.detalhe,l.colab,l.data,fmtVal(l.divTotal),l.origem].map(q).join(';');""","""    return [l.ciclo,l.id,l.nome,l.curso,l.bu,l.modalidade,l.periodo,l.safra,l.objecao||'Não registrada',l.detalhe,l.colab,l.data,fmtVal(l.divTotal),l.origem,l.situacao||'Evadido'].map(q).join(';');""")
+
 # 7. service worker é o da Jornada
 s=troca(s,"// ═══ PWA — registrar o Service Worker (permite instalar como app) ═══\nif('serviceWorker' in navigator) {","// ═══ PWA: o service worker é o da Jornada (tela base) ═══\nif(false) {")
 os.makedirs(os.path.join(RAIZ,'app/modulos/renovacao'),exist_ok=True)
