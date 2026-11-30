@@ -130,5 +130,61 @@ _tr("""        const linha = aba.getLastRow() + 1;
 _tr("""          ac.fuPara || ac.colab || '', ciclo,
         ]]);""", """          ac.fuPara || ac.colab || '', ciclo, numeroWpp,
         ]]);""")
+# ── Jornada (30/11/2026): boas-vindas iguais para todos ──
+# A aba Configuracoes tinha a chave bv_<ciclo> repetida em várias linhas. getConfig lia a ÚLTIMA linha e
+# salvarConfigKey gravava na PRIMEIRA: as marcações de boas-vindas iam para uma linha que ninguém lia e os
+# alunos voltavam para a fila. Agora: as linhas repetidas de bv_<ciclo> são somadas na leitura, a gravação
+# junta tudo numa linha só (apaga as repetidas) e salvar_config grava com trava, para não nascer repetição.
+_tr("""    function getConfig() {
+      const aba = getSpreadsheet().getSheetByName('Configuracoes');
+      if (!aba) return {};
+      const cfg = {};
+      aba.getDataRange().getValues().slice(1).forEach(row => { if (row[0]) cfg[row[0]] = row[1]; });
+      return cfg;
+    }
+
+    function salvarConfigKey(chave, valor) {
+      const aba = getSpreadsheet().getSheetByName('Configuracoes');
+      const dados = aba.getDataRange().getValues();
+      for (let i = 1; i < dados.length; i++) {
+        if (dados[i][0] === chave) { aba.getRange(i + 1, 2).setValue(valor); return { ok: true }; }
+      }
+      aba.appendRow([chave, valor]);
+      return { ok: true, acao: 'inserido' };
+    }""", """    // lista de boas-vindas de um ciclo (bv_2026.4): várias linhas com a mesma chave são somadas
+    const ehListaBv = (k) => /^bv_\\d{4}\\.\\d$/.test(String(k || '').trim());
+    function juntarListasBv(a, b) {
+      const set = {};
+      [a, b].forEach(v => { try { (JSON.parse(v || '[]') || []).forEach(id => { set[String(id)] = 1; }); } catch (e) { /* linha corrompida */ } });
+      return JSON.stringify(Object.keys(set));
+    }
+
+    function getConfig() {
+      const aba = getSpreadsheet().getSheetByName('Configuracoes');
+      if (!aba) return {};
+      const cfg = {};
+      aba.getDataRange().getValues().slice(1).forEach(row => {
+        if (!row[0]) return;
+        const k = String(row[0]).trim();
+        if (ehListaBv(k) && cfg[k] != null) { cfg[k] = juntarListasBv(cfg[k], row[1]); return; }
+        cfg[k] = row[1];
+      });
+      return cfg;
+    }
+
+    function salvarConfigKey(chave, valor) {
+      const aba = getSpreadsheet().getSheetByName('Configuracoes');
+      const dados = aba.getDataRange().getValues();
+      const k = String(chave || '').trim();
+      const linhas = [];
+      for (let i = 1; i < dados.length; i++) if (String(dados[i][0]).trim() === k) linhas.push(i);
+      if (!linhas.length) { aba.appendRow([k, valor]); return { ok: true, acao: 'inserido' }; }
+      // lista de boas-vindas: nunca perde uma marcação que esteja em qualquer linha repetida
+      if (ehListaBv(k)) linhas.forEach(i => { valor = juntarListasBv(valor, dados[i][1]); });
+      aba.getRange(linhas[0] + 1, 1, 1, 2).setValues([[k, valor]]);
+      for (let j = linhas.length - 1; j >= 1; j--) aba.deleteRow(linhas[j] + 1); // apaga as repetidas, de baixo para cima
+      return { ok: true };
+    }""")
+_tr("""        salvar_config:         () => salvarConfigKey(d.chave, d.valor),""", """        salvar_config:         () => { const lk = LockService.getScriptLock(); if (!lk.tryLock(30000)) return { ok: false, erro: 'Servidor ocupado. Tente de novo.' }; try { return salvarConfigKey(d.chave, d.valor); } finally { lk.releaseLock(); } },""")
 open(os.path.join(RAIZ,'gas/11_Renovacao.gs'),'w',encoding='utf8').write(out)
 print('ok', n,'usos de propriedades isolados;', len(acoes),'ações')

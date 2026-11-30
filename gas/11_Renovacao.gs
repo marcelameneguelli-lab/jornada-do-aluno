@@ -227,7 +227,7 @@ function Renovacao_() {
         testar_email:          () => testarEmail(d),
         importar_drive:        () => importarTodosDrive(),
         importar_drive_single: () => importarUmArquivoDrive(d.nomeArquivo || d.nomeAba),
-        salvar_config:         () => salvarConfigKey(d.chave, d.valor),
+        salvar_config:         () => { const lk = LockService.getScriptLock(); if (!lk.tryLock(30000)) return { ok: false, erro: 'Servidor ocupado. Tente de novo.' }; try { return salvarConfigKey(d.chave, d.valor); } finally { lk.releaseLock(); } },
         remover_config:        () => removerConfigKey(d.chave),
         remover_config_prefixo:() => removerConfigPorPrefixo(d.prefixo),
         remover_duplicatas:    () => removerAcionamentosDuplicados(),
@@ -1484,22 +1484,39 @@ function Renovacao_() {
     // ============================================================
     // ⚙️  CONFIGURAÇÕES (chave/valor)
     // ============================================================
+    // lista de boas-vindas de um ciclo (bv_2026.4): várias linhas com a mesma chave são somadas
+    const ehListaBv = (k) => /^bv_\d{4}\.\d$/.test(String(k || '').trim());
+    function juntarListasBv(a, b) {
+      const set = {};
+      [a, b].forEach(v => { try { (JSON.parse(v || '[]') || []).forEach(id => { set[String(id)] = 1; }); } catch (e) { /* linha corrompida */ } });
+      return JSON.stringify(Object.keys(set));
+    }
+
     function getConfig() {
       const aba = getSpreadsheet().getSheetByName('Configuracoes');
       if (!aba) return {};
       const cfg = {};
-      aba.getDataRange().getValues().slice(1).forEach(row => { if (row[0]) cfg[row[0]] = row[1]; });
+      aba.getDataRange().getValues().slice(1).forEach(row => {
+        if (!row[0]) return;
+        const k = String(row[0]).trim();
+        if (ehListaBv(k) && cfg[k] != null) { cfg[k] = juntarListasBv(cfg[k], row[1]); return; }
+        cfg[k] = row[1];
+      });
       return cfg;
     }
 
     function salvarConfigKey(chave, valor) {
       const aba = getSpreadsheet().getSheetByName('Configuracoes');
       const dados = aba.getDataRange().getValues();
-      for (let i = 1; i < dados.length; i++) {
-        if (dados[i][0] === chave) { aba.getRange(i + 1, 2).setValue(valor); return { ok: true }; }
-      }
-      aba.appendRow([chave, valor]);
-      return { ok: true, acao: 'inserido' };
+      const k = String(chave || '').trim();
+      const linhas = [];
+      for (let i = 1; i < dados.length; i++) if (String(dados[i][0]).trim() === k) linhas.push(i);
+      if (!linhas.length) { aba.appendRow([k, valor]); return { ok: true, acao: 'inserido' }; }
+      // lista de boas-vindas: nunca perde uma marcação que esteja em qualquer linha repetida
+      if (ehListaBv(k)) linhas.forEach(i => { valor = juntarListasBv(valor, dados[i][1]); });
+      aba.getRange(linhas[0] + 1, 1, 1, 2).setValues([[k, valor]]);
+      for (let j = linhas.length - 1; j >= 1; j--) aba.deleteRow(linhas[j] + 1); // apaga as repetidas, de baixo para cima
+      return { ok: true };
     }
 
     function removerConfigKey(chave) {

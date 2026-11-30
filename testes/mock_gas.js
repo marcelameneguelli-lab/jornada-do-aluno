@@ -18,7 +18,7 @@ function a1(sh,ref){ // "A:A", "G:G", "A1:C3", "A2"
 class Sheet { constructor(n,ss){this.n=n;this.d=[];this.ss=ss; return encadeavel(this);}
   getName(){return this.n;} getLastColumn(){return this.d.reduce((m,r)=>Math.max(m,(r||[]).length),0);} getMaxRows(){return Math.max(this.d.length,1000);} getMaxColumns(){return Math.max(this.getLastColumn(),26);}
   getDataRange(){ return new Range(this,1,1,Math.max(this.d.length,1),Math.max(this.getLastColumn(),1)); }
-  deleteRows(i,n){this.d.splice(i-1,n);} clear(){this.d=[]; return this;} clearContents(){this.d=[]; return this;} getSheetId(){return 1;} getParent(){return this.ss;}
+  deleteRows(i,n){this.d.splice(i-1,n);} deleteRow(i){this.d.splice(i-1,1);} clear(){this.d=[]; return this;} clearContents(){this.d=[]; return this;} getSheetId(){return 1;} getParent(){return this.ss;}
   getFrozenRows(){return 1;} isSheetHidden(){return false;} copyTo(){return this;} setName(n){ delete this.ss.s[this.n]; this.n=n; this.ss.s[n]=this; return this;} getRange(r,c,nr,nc){return new Range(this,r,c,nr,nc);} getLastRow(){return this.d.length;}
   setFrozenRows(){} setColumnWidth(){} appendRow(r){this.d.push(r);} }
 class SS { constructor(){this.s={};} getSheetByName(n){return this.s[n]||null;} insertSheet(n){return this.s[n]=new Sheet(n,this);} getSheets(){return Object.values(this.s);} getId(){return 'id-teste';} getName(){return 'Planilha teste';} getUrl(){return 'https://planilha-teste';} setSpreadsheetLocale(){} getSpreadsheetTimeZone(){return 'America/Sao_Paulo';} deleteSheet(sh){ delete this.s[sh.n]; } toast(){} }
