@@ -214,6 +214,101 @@ s=troca(s,"""+(window._evCiclo==='todos'?' · '+l.ciclo:'')+' · '+l.origem+'</s
 s=troca(s,"""  var hd = ['Ciclo','Matrícula','Nome','Curso','BU','Modalidade','Período','Safra','Objeção','Detalhe','Atendente','Data registro','Dívida total','Origem'];""","""  var hd = ['Ciclo','Matrícula','Nome','Curso','BU','Modalidade','Período','Safra','Objeção','Detalhe','Atendente','Data registro','Dívida total','Origem','Situação'];""")
 s=troca(s,"""    return [l.ciclo,l.id,l.nome,l.curso,l.bu,l.modalidade,l.periodo,l.safra,l.objecao||'Não registrada',l.detalhe,l.colab,l.data,fmtVal(l.divTotal),l.origem].map(q).join(';');""","""    return [l.ciclo,l.id,l.nome,l.curso,l.bu,l.modalidade,l.periodo,l.safra,l.objecao||'Não registrada',l.detalhe,l.colab,l.data,fmtVal(l.divTotal),l.origem,l.situacao||'Evadido'].map(q).join(';');""")
 
+# 6e. (02/12/2026) Base da renovação em Excel (.xlsx), extraída do novo local, e colunas novas úteis:
+#     link do portal de negociação, promessa vigente, boleto da renovação pago, aceite do contrato e
+#     situação do aluno (trancado/transferido/cancelado saem da cobrança).
+s=troca(s,"""        <p style="font-weight:700;font-size:14px;margin-bottom:3px">Clique ou arraste o(s) CSV aqui</p>
+        <p style="font-size:12px;color:var(--ct)">ÍMPAR e/ou PAR · encoding latin1</p>
+        <input type="file" id="csv-input" accept=".csv,.txt" multiple style="display:none" onchange="enfileirarCSV(this.files)">""","""        <p style="font-weight:700;font-size:14px;margin-bottom:3px">Clique ou arraste a base aqui (CSV ou Excel)</p>
+        <p style="font-size:12px;color:var(--ct)">ÍMPAR e/ou PAR · .csv (latin1) ou .xlsx</p>
+        <input type="file" id="csv-input" accept=".csv,.txt,.xlsx,.xls" multiple style="display:none" onchange="enfileirarCSV(this.files)">""")
+s=troca(s,"""function lerCSVBase(file) {""","""// Excel (.xlsx) → o mesmo texto que o CSV teria, para seguir o caminho de sempre.
+// Datas viram "aaaa-mm-dd hh:mm:ss" e números ficam sem formatação (como no CSV da base).
+function xlsxParaTextoBase(file) {
+  var carregar = window.XLSX ? Promise.resolve() : new Promise(function(ok, falha) {
+    var sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    sc.onload = ok; sc.onerror = function(){ falha(new Error('Não foi possível carregar o leitor de Excel. Confira a internet.')); };
+    document.head.appendChild(sc);
+  });
+  return carregar.then(function() { return file.arrayBuffer(); }).then(function(buf) {
+    var wb = XLSX.read(buf, { type: 'array', cellDates: true });
+    // aba com COD_MATRICULA (a primeira, se nenhuma tiver)
+    var nomeAba = wb.SheetNames.filter(function(n) {
+      var l = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '' })[0] || [];
+      return l.map(function(x){ return String(x).trim(); }).indexOf('COD_MATRICULA') >= 0;
+    })[0] || wb.SheetNames[0];
+    var linhas = XLSX.utils.sheet_to_json(wb.Sheets[nomeAba], { header: 1, defval: '', raw: true });
+    var dois = function(n){ return ('0' + n).slice(-2); };
+    var cel = function(v) {
+      if(v instanceof Date) return v.getFullYear() + '-' + dois(v.getMonth() + 1) + '-' + dois(v.getDate()) + ' ' + dois(v.getHours()) + ':' + dois(v.getMinutes()) + ':' + dois(v.getSeconds());
+      if(typeof v === 'number') return Number.isInteger(v) ? String(v) : String(Math.round(v * 1e6) / 1e6);
+      return String(v == null ? '' : v).replace(/[\\r\\n\\t;"]+/g, ' ').trim();
+    };
+    return linhas.map(function(l){ return l.map(cel).join(';'); }).join('\\n');
+  });
+}
+
+function lerCSVBase(file) {""")
+s=troca(s,"""  reader.readAsText(file, 'latin1');
+}
+
+// Mostra o que vai ser importado e onde, e só grava depois do "Importar\"""","""  if(/\\.xlsx?$/i.test(file.name || '')) {
+    xlsxParaTextoBase(file).then(function(txt){ reader.onload({ target: { result: txt } }); })
+      .catch(function(err){ if(status) status.innerHTML = '<p style="color:var(--vm)">❌ ' + escEv(file.name) + ': ' + escEv(err.message) + '</p>'; terminarImportAtual(); });
+    return;
+  }
+  reader.readAsText(file, 'latin1');
+}
+
+// Mostra o que vai ser importado e onde, e só grava depois do "Importar\"""")
+# status: quem já trancou, transferiu ou cancelou não fica como pendente de cobrança
+s=troca(s,"""  const tipoInad = row.TIPO_INADIMPLENCIA||'—';""","""  const sitAluno = String(row.NOM_SITUACAO_ALUNO||'').toUpperCase();
+  if(status !== 'Renovado') {
+    if(sitAluno.indexOf('TRANCAD') >= 0) status = 'Trancamento';
+    else if(/TRANSFER|CANCELAD|DESIST|JUBILAD|FALECID/.test(sitAluno)) status = 'Evadido';
+  }
+  const tipoInad = row.TIPO_INADIMPLENCIA||'—';""")
+s=troca(s,"""    periodoAtual: (row.PERIODO_ATUAL||'').trim(),""","""    periodoAtual: (row.PERIODO_ATUAL||'').trim(),
+    situacaoAluno: (row.NOM_SITUACAO_ALUNO||'').trim(),
+    cobLink: (row.COB_LINK||'').trim(),
+    promessaVigente: String(row.COB_PROMESSA_VIGENTE||'').trim().toUpperCase() === 'S',
+    vencPromessa: (row.COB_VENCIMENTO_PROMESSA||'').trim().substring(0,10),
+    boletoRenPago: String(row.BOLETO_REN_PAGO==null?'':row.BOLETO_REN_PAGO).trim() === '' ? null : String(row.BOLETO_REN_PAGO).trim() === '1',
+    aceiteContrato: String(row.V_AC==null?'':row.V_AC).trim() === '' ? null : String(row.V_AC).trim() === '1',
+    crGeral: (row.CR_GERAL||'').trim(),
+    pctBolsaPermanencia: parseFloat(String(row.PCT_BOLSA_PERMANENCIA_ATU||'0').replace(',','.'))||0,""")
+# ficha (aba Cobrança): link de negociação, promessa, boleto pago, aceite e situação
+s=troca(s,"""    <div class="cob-item"><div class="lb">Venc. Negociação</div><div class="vl" style="font-size:12px">${a.dtVencNeg||'—'}</div></div>
+  </div>
+""","""    <div class="cob-item"><div class="lb">Venc. Negociação</div><div class="vl" style="font-size:12px">${a.dtVencNeg||'—'}</div></div>
+  </div>
+
+  <p style="font-size:11px;font-weight:700;color:var(--ct);text-transform:uppercase;letter-spacing:.4px;margin:12px 0 8px">Renovação e negociação</p>
+  <div class="cob-grid">
+    <div class="cob-item"><div class="lb">Boleto da renovação</div><div class="vl ${a.boletoRenPago==null?'vazio':''}" style="${a.boletoRenPago?'color:var(--vd);font-weight:700':a.boletoRenPago===false?'color:var(--vm);font-weight:700':''}">${a.boletoRenPago==null?'Não informado':a.boletoRenPago?'Pago':'Não pago'}</div></div>
+    <div class="cob-item"><div class="lb">Aceite do contrato</div><div class="vl ${a.aceiteContrato==null?'vazio':''}">${a.aceiteContrato==null?'Não informado':a.aceiteContrato?'Feito':'Pendente'}</div></div>
+    <div class="cob-item"><div class="lb">Promessa de pagamento</div><div class="vl">${a.promessaVigente?'Vigente'+(a.vencPromessa?' até '+a.vencPromessa.split('-').reverse().join('/'):''):'Nenhuma'}</div></div>
+    <div class="cob-item"><div class="lb">Situação no sistema</div><div class="vl ${a.situacaoAluno?'':'vazio'}">${escEv(a.situacaoAluno||'Não informado')}</div></div>
+  </div>
+  ${a.cobLink?`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;background:#EEF5FC;border:1px solid #B9D4EF;border-radius:7px;padding:9px 12px;font-size:12px">
+    <b>🔗 Portal de negociação</b><span style="color:var(--ct)">use {link} nas mensagens para mandar o link deste aluno</span>
+    <span style="margin-left:auto;display:flex;gap:6px"><a class="btn bs bpq" href="${escEv(a.cobLink).replace(/"/g,'&quot;')}" target="_blank" rel="noopener">Abrir</a>
+    <button class="btn bs bpq" data-link="${escEv(a.cobLink).replace(/"/g,'&quot;')}" onclick="navigator.clipboard.writeText(this.dataset.link).then(function(){mostrarToast('Link copiado.')})">Copiar link</button></span></div>`:''}
+""")
+# {link} nas mensagens (individual e em lote)
+s=troca(s,"""  ['{matricula}','Matrícula'],['{prazo}','Prazo'],['{valor}','Valor a pagar'],['{divida}','Dívida total'],['{atendente}','Seu nome']
+];""","""  ['{matricula}','Matrícula'],['{prazo}','Prazo'],['{valor}','Valor a pagar'],['{divida}','Dívida total'],['{atendente}','Seu nome'],['{link}','Link de negociação']
+];""")
+s=troca(s,"""    .replace(/\\{divida\\}/gi, fmtVal(a.divTotal))
+    .replace(/\\{atendente\\}/gi, S.colab || '')""","""    .replace(/\\{divida\\}/gi, fmtVal(a.divTotal))
+    .replace(/\\{link\\}/gi, a.cobLink || '')
+    .replace(/\\{atendente\\}/gi, S.colab || '')""")
+# lista de alunos: selos de promessa vigente e de situação (trancado/transferido)
+s=troca(s,"""                ${a.pastaVermelha?'<span class="badge bvm" style="font-size:10px;margin-left:3px">&#x25CF; PRIO</span>':''}""","""                ${a.pastaVermelha?'<span class="badge bvm" style="font-size:10px;margin-left:3px">&#x25CF; PRIO</span>':''}
+                ${a.promessaVigente?'<span class="badge bvd" style="font-size:10px;margin-left:3px" title="Promessa de pagamento vigente'+(a.vencPromessa?' até '+a.vencPromessa:'')+'">🤝 PROMESSA</span>':''}
+                ${a.situacaoAluno && a.situacaoAluno.toUpperCase()!=='ATIVO'?'<span class="badge bcz" style="font-size:10px;margin-left:3px">'+escEv(a.situacaoAluno)+'</span>':''}""")
+
 # 7. service worker é o da Jornada
 s=troca(s,"// ═══ PWA — registrar o Service Worker (permite instalar como app) ═══\nif('serviceWorker' in navigator) {","// ═══ PWA: o service worker é o da Jornada (tela base) ═══\nif(false) {")
 os.makedirs(os.path.join(RAIZ,'app/modulos/renovacao'),exist_ok=True)
