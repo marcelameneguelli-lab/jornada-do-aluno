@@ -91,7 +91,7 @@ function processar_(acao, d) {
 /** Ações do núcleo (login, usuários, informações gerais). */
 function Modulo_nucleo() {
   return {
-    acoes: Object.assign(acoesGestao_(), acoesWpp_(), {
+    acoes: Object.assign(acoesGestao_(), acoesWpp_(), acoesBvn_(), {
       ping:            () => ({ ok: true, nome: NOME_SISTEMA }),
       entrar:          (d) => entrar_(d),
       sessao:          (d, eu) => ({ ok: true }),

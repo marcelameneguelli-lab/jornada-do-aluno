@@ -309,6 +309,94 @@ s=troca(s,"""                ${a.pastaVermelha?'<span class="badge bvm" style="f
                 ${a.promessaVigente?'<span class="badge bvd" style="font-size:10px;margin-left:3px" title="Promessa de pagamento vigente'+(a.vencPromessa?' até '+a.vencPromessa:'')+'">🤝 PROMESSA</span>':''}
                 ${a.situacaoAluno && a.situacaoAluno.toUpperCase()!=='ATIVO'?'<span class="badge bcz" style="font-size:10px;margin-left:3px">'+escEv(a.situacaoAluno)+'</span>':''}""")
 
+# 6f. (05/12/2026) Boas-vindas aos alunos novos: o servidor cria o follow-up na importação (25_BoasVindasNovos.gs).
+#     Ficam fora dos acionamentos: entram no Follow-Up, no aviso e no contador pela mesma fuPendentes().
+s=troca(s,"""function fuPendentes() {
+  var base = (window._fuCiclo === 'todos') ? ACIONAMENTOS : acsCiclo();
+  return base.filter(function(a){ return a.fuData && parseFuData(a.fuData) && !fuConcluido(a); });
+}""","""function fuPendentes() {
+  var base = (window._fuCiclo === 'todos') ? ACIONAMENTOS : acsCiclo();
+  return base.filter(function(a){ return a.fuData && parseFuData(a.fuData) && !fuConcluido(a); }).concat(bvnPendentes());
+}
+// ── Boas-vindas aos alunos novos: quem entrou na base importada e não estava na anterior ──
+// O servidor cria um follow-up para a equipe toda, no dia da importação. Some quando alguém
+// conclui (OK) ou registra um acionamento do aluno.
+var BVN = []; try { BVN = JSON.parse(localStorage.getItem('bvn_v1') || '[]') || []; } catch(e) { BVN = []; }
+var BVN_OK = {};
+function bvnCarregar() {
+  if(!localStorage.getItem('gasUrl')) return Promise.resolve();
+  return gasPost('novos_listar', {}).then(function(d) {
+    if(!d || !d.ok || !Array.isArray(d.itens)) return;
+    BVN = d.itens;
+    try { localStorage.setItem('bvn_v1', JSON.stringify(BVN)); } catch(e) {}
+    if(window._telaAtiva === 'followup') { try { rFollowup(); } catch(e) {} }
+    try { checkAlertas(); } catch(e) {}
+  }).catch(function(){});
+}
+function bvnPendentes() {
+  var todos = window._fuCiclo === 'todos';
+  return (BVN || []).filter(function(b) {
+    if(!b || BVN_OK[b.id]) return false;
+    if(!todos && b.ciclo !== S.periodo) return false;
+    // alguém já acionou o aluno depois da importação (o servidor também conclui ao salvar o acionamento)
+    return !ACIONAMENTOS.some(function(ac) { return String(ac.alunoId) === String(b.alunoId) && (Number(ac._ts) || Number(ac.id) || 0) >= (Number(b.criadoTs) || 0); });
+  }).map(function(b) {
+    var dt = String(b.data || '').split('-').reverse().join('/');
+    return { id: b.id, alunoId: String(b.alunoId), nomeAluno: b.nome || '', colab: 'Equipe', fuPara: 'Equipe',
+             fuData: dt, fuTipo: '🆕 Boas-vindas · aluno novo', fuStatus: 'Agendado', ciclo: b.ciclo,
+             obs: 'Aluno novo: não estava na base importada anteriormente', data: dt, _ts: Number(b.criadoTs) || 0, _bvn: true };
+  });
+}
+function bvnConcluir(id) {
+  BVN_OK[id] = 1;
+  if(!localStorage.getItem('gasUrl')) return;
+  gasPost('novos_concluir', { id: id }).then(function(d) {
+    if(d && d.ok) {
+      BVN = BVN.filter(function(b){ return b.id !== id; });
+      try { localStorage.setItem('bvn_v1', JSON.stringify(BVN)); } catch(e) {}
+    } else { delete BVN_OK[id]; mostrarToast('⚠️ Não consegui concluir as boas-vindas no servidor. Tente de novo.'); try { rFollowup(); } catch(e) {} }
+  }).catch(function(){ delete BVN_OK[id]; mostrarToast('⚠️ Sem conexão: as boas-vindas não foram concluídas.'); try { rFollowup(); } catch(e) {} });
+}""")
+s=troca(s,"""function marcarFuConcluido(id) {
+  var idStr = String(id);""","""function marcarFuConcluido(id) {
+  var idStr = String(id);
+  if(idStr.indexOf('bvn_') === 0) { bvnConcluir(idStr); return true; }""")
+# "Meus": as boas-vindas são da equipe toda
+s=troca(s,"""    fu = fu.filter(f => (f.fuPara || f.colab) === S.colab);""","""    fu = fu.filter(f => f._bvn || (f.fuPara || f.colab) === S.colab);""")
+s=troca(s,"""    const ehMeu = S.colab && responsavel === S.colab;""","""    const ehMeu = S.colab && responsavel === S.colab;
+    if(f._bvn) return fuCardBvn(f, tipo, al, borda);""")
+# card próprio: mostra que é aluno novo e leva à ficha para acionar
+s=troca(s,"""  function coluna(titulo, icone, cor, lista, tipo) {""","""  function fuCardBvn(f, tipo, al, borda) {
+    const nome = al ? al.nome : (f.nomeAluno || 'Aluno #' + f.alunoId);
+    const idAttr = al ? al.id : '';
+    const outroCiclo = f.ciclo !== S.periodo;
+    return `<div class="fu-bvn" style="background:#fff;border:1px solid var(--cbr);border-left:4px solid ${borda};border-radius:10px;padding:11px 13px;margin-bottom:8px">
+      <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escEv(nome)}</div>
+      <div style="font-size:11px;color:var(--ct);margin-top:1px">🆕 Boas-vindas · aluno novo · ${escEv(f.fuData)}${outroCiclo?` · <span class="badge bla" style="font-size:9px">${escEv(f.ciclo)}</span>`:''}</div>
+      <div style="margin-top:4px"><span class="badge baz" style="font-size:10px">Para: Equipe</span></div>
+      <div style="display:flex;gap:6px;margin-top:9px;flex-wrap:wrap">
+        ${al && !outroCiclo?`<button class="btn bp bpq" onclick="abrirAluno('${idAttr}')">📞 Acionar</button>`:''}
+        ${al && !outroCiclo?`<button class="btn bwa bpq" onclick="abrirEnvioRapido('${idAttr}','wpp')">WPP</button>`:''}
+        ${outroCiclo?`<button class="btn bs bpq" onclick="trocarCiclo('${escEv(f.ciclo)}')">Ir para ${escEv(f.ciclo)}</button>`:''}
+        <button class="btn bv bpq" onclick="concluirFu('${String(f.id).replace(/[^\\w.-]/g,'')}')">&#10003; OK</button>
+      </div>
+    </div>`;
+  }
+
+  function coluna(titulo, icone, cor, lista, tipo) {""")
+# busca as boas-vindas ao abrir o Follow-Up e o Dashboard
+s=troca(s,"""  try { checkAlertas(); } catch(e) { console.error('[ir] checkAlertas:', e); }""","""  try { checkAlertas(); } catch(e) { console.error('[ir] checkAlertas:', e); }
+  if(t === 'followup' || t === 'dash') bvnCarregar();""")
+# aviso depois da importação
+s=troca(s,"""      else if(d && d.ok) conferir(3);""","""      else if(d && d.ok) conferir(3);
+      if(d && d.ok && d.novos > 0) {
+        mostrarToast('🆕 ' + d.novos + ' aluno(s) novo(s) na base: follow-up de boas-vindas criado para a equipe.');
+        var nv = document.getElementById('imp-novos');
+        if(!nv) { var cf = document.getElementById('imp-confirma'); if(cf) { nv = document.createElement('p'); nv.id = 'imp-novos'; nv.style.cssText = 'font-size:12px;font-weight:700;margin-top:4px;color:#1a7f37'; cf.parentNode.insertBefore(nv, cf.nextSibling); } }
+        if(nv) nv.textContent = '🆕 ' + d.novos + ' aluno(s) novo(s) em relação à última base importada: follow-up de boas-vindas criado para a equipe (menu Follow-Up).';
+        bvnCarregar();
+      }""")
+
 # 7. service worker é o da Jornada
 s=troca(s,"// ═══ PWA — registrar o Service Worker (permite instalar como app) ═══\nif('serviceWorker' in navigator) {","// ═══ PWA: o service worker é o da Jornada (tela base) ═══\nif(false) {")
 os.makedirs(os.path.join(RAIZ,'app/modulos/renovacao'),exist_ok=True)

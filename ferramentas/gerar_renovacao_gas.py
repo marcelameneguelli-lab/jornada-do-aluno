@@ -186,5 +186,21 @@ _tr("""    function getConfig() {
       return { ok: true };
     }""")
 _tr("""        salvar_config:         () => salvarConfigKey(d.chave, d.valor),""", """        salvar_config:         () => { const lk = LockService.getScriptLock(); if (!lk.tryLock(30000)) return { ok: false, erro: 'Servidor ocupado. Tente de novo.' }; try { return salvarConfigKey(d.chave, d.valor); } finally { lk.releaseLock(); } },""")
+
+# ── Jornada 1.11.0: boas-vindas aos alunos novos (25_BoasVindasNovos.gs) ──
+_tr("""        const lastRow = aba.getLastRow();
+        if (lastRow > 1) aba.getRange(2, 1, lastRow - 1, Math.max(aba.getLastColumn(), h.length)).clearContent();""", """        const lastRow = aba.getLastRow();
+        // alunos novos: compara com a última base importada antes de apagar a aba do ciclo
+        const _bvnAntes = (function () { try { return bvnIdsAntesRenovacao_(ss, aba, ciclo, nomeAbaCiclo); } catch (eBv) { return []; } })();
+        if (lastRow > 1) aba.getRange(2, 1, lastRow - 1, Math.max(aba.getLastColumn(), h.length)).clearContent();""")
+_tr("""        return { ok: true, importados: alunos.length, ciclo, aba: nomeAbaCiclo(ciclo) };""", """        const novosBv = bvnDepoisImportarRenovacao_(_bvnAntes, alunos, ciclo);
+        if (novosBv) log('BOAS-VINDAS', novosBv + ' aluno(s) novo(s) no ciclo ' + ciclo + ': follow-up de boas-vindas criado', 'Sistema');
+        return { ok: true, importados: alunos.length, ciclo, aba: nomeAbaCiclo(ciclo), novos: novosBv };""")
+_tr("""        log('ACIONAMENTO', `${ac.tipo} · aluno ${ac.alunoId} · ciclo ${ciclo || '?'}`, ac.colab);""", """        log('ACIONAMENTO', `${ac.tipo} · aluno ${ac.alunoId} · ciclo ${ciclo || '?'}`, ac.colab);
+        try { bvnConcluirAlunoRenovacao_(ac.alunoId, ac.colab); } catch (eBv) { /* não impede o acionamento */ }""")
+_tr("""        concluir_followup:     () => concluirFollowUp(d.followupId),""", """        concluir_followup:     () => concluirFollowUp(d.followupId),
+        novos_listar:          () => bvnListarRenovacao_(),
+        novos_concluir:        () => bvnConcluir_(d.id, sess && sess.nome),""")
+_tr("""'bv_marcar', 'enviar_relatorio_diario']""", """'bv_marcar', 'enviar_relatorio_diario', 'novos_listar', 'novos_concluir']""")
 open(os.path.join(RAIZ,'gas/11_Renovacao.gs'),'w',encoding='utf8').write(out)
 print('ok', n,'usos de propriedades isolados;', len(acoes),'ações')

@@ -145,6 +145,7 @@
       </a>`).join('');
     area.innerHTML = `
       <div class="cabecalho-tela"><h1>Olá, ${esc(me.nome.split(' ')[0])}</h1><p>Escolha o sistema em que vai trabalhar.</p></div>
+      <div id="aviso-novos" hidden></div>
       <div class="grade-sistemas">${cards || '<p class="vazio">Nenhum sistema liberado para o seu usuário. Fale com a coordenação.</p>'}</div>
       <h2 class="titulo-secao">Ferramentas da equipe</h2>
       <div class="grade-sistemas">${JORNADA.ferramentas.map(f => `
@@ -153,6 +154,26 @@
           <div class="cs-nome">${esc(f.nome)}</div>
           <div class="cs-desc">${esc(f.descricao)}</div>
         </a>`).join('')}</div>`;
+    avisoNovos();
+  }
+
+  /** Alerta: alunos novos (que entraram na última base importada) aguardando boas-vindas. */
+  async function avisoNovos() {
+    const meus = sistemasLiberados().map(s => s.id).filter(id => id === 'renovacao' || id === 'engajamento');
+    if (!meus.length) return;
+    let r = null;
+    try { r = await Api.chamar('nucleo.novos_resumo'); } catch (e) { return; }
+    const caixa = $('#aviso-novos');
+    if (!caixa || !r || !r.ok) return;
+    const nomes = { renovacao: 'Renovação', engajamento: 'Engajamento' };
+    const itens = meus.filter(id => r[id] > 0)
+      .map(id => `<a href="#/s/${id}">${nomes[id]}: <b>${r[id].toLocaleString('pt-BR')}</b></a>`);
+    if (!itens.length) return;
+    caixa.className = 'aviso-novos';
+    caixa.innerHTML = `<span class="an-ic">🆕</span><div><b>Alunos novos aguardando boas-vindas</b><br>
+      <span class="an-desc">Entraram na última base importada. O follow-up está no menu Follow-Up de cada sistema, para a equipe toda.</span>
+      <div class="an-links">${itens.join('')}</div></div>`;
+    caixa.hidden = false;
   }
 
   /** Abre o sistema numa moldura própria (cada sistema mantém o visual e os scripts dele, sem conflito). */
@@ -571,7 +592,7 @@
     window.addEventListener('beforeunload', avisoSaida);
     envioEmAndamento = (async () => {
       try {
-        let ts = 0;
+        let ts = 0, novos = 0;
         for (let p = 0; p < partes; p++) {
           barraEnvio(`☁️ Enviando a base <b>${nome}</b> para o servidor: parte ${p + 1} de ${partes} (${dados.length.toLocaleString('pt-BR')} alunos). Não feche a Jornada.`);
           let r = null, erro = '';
@@ -584,9 +605,11 @@
           }
           if (!r || !r.ok) throw new Error(`parte ${p + 1} de ${partes}: ${erro || 'sem resposta do servidor'}`);
           if (r.ts) ts = r.ts;
+          if (r.novos) novos = r.novos;
         }
-        barraEnvio(`✅ Base <b>${nome}</b> salva no servidor com ${dados.length.toLocaleString('pt-BR')} alunos. Todos os sistemas já usam esta base.`, 'ok');
-        setTimeout(() => barraEnvio(''), 8000);
+        barraEnvio(`✅ Base <b>${nome}</b> salva no servidor com ${dados.length.toLocaleString('pt-BR')} alunos. Todos os sistemas já usam esta base.`
+          + (novos ? ` 🆕 ${novos.toLocaleString('pt-BR')} aluno(s) novo(s) em relação à última base importada: follow-up de boas-vindas criado para a equipe.` : ''), 'ok');
+        setTimeout(() => barraEnvio(''), novos ? 15000 : 8000);
         if (location.hash === '#/bases') rota();
         return { ok: true, ts, total: dados.length };
       } catch (e) {

@@ -268,5 +268,36 @@ _tr("""            nps:      String(r[7] || ''),
             numero_wpp: String(r[9] || '')
           };""")
 _tr("""            nps_tipo:'', matricula:mat, base:String(r[6]||'impar') };""", """            nps_tipo:'', matricula:mat, base:String(r[6]||'impar'), numero_wpp:String(r[9]||'') };""")
+
+# ── Jornada 1.11.0: boas-vindas aos alunos novos (25_BoasVindasNovos.gs) ──
+_tr("""        // Última parte: salva definitivamente e limpa temp
+        storeSet(chave, JSON.stringify(acumulado));""", """        // Última parte: alunos novos (comparando com a base que estava salva) ganham follow-up de boas-vindas
+        var _bvnNovos = 0;
+        try { _bvnNovos = bvnDepoisImportarEngajamento_(base, storeGet(chave), acumulado, { storeGet: storeGet, storeSet: storeSet }); } catch (eBv) { Logger.log('Boas-vindas: ' + eBv.message); }
+        // salva definitivamente e limpa temp
+        storeSet(chave, JSON.stringify(acumulado));""")
+_tr("""        return { ok: true, msg: 'Base "' + base + '" salva com ' + acumulado.length + ' registros.', ts: ts };""", """        return { ok: true, msg: 'Base "' + base + '" salva com ' + acumulado.length + ' registros.', ts: ts, novos: _bvnNovos };""")
+_tr("""      var base = data.base || 'impar';
+      storeSet('FollowupsJSON_' + base, JSON.stringify(data.followups));""", """      var base = data.base || 'impar';
+      // boas-vindas criadas no servidor depois que a pessoa carregou a lista não somem nem reabrem
+      var _lkFu = bloqueio_(15000);
+      try {
+        var _fuSrv = {};
+        try { _fuSrv = JSON.parse(storeGet('FollowupsJSON_' + base) || '{}') || {}; } catch (eFu) { _fuSrv = {}; }
+        storeSet('FollowupsJSON_' + base, JSON.stringify(bvnMesclarFollowups_(_fuSrv, data.followups)));
+        bvnLimparCacheEngajamento_(base);
+      } finally { _lkFu.releaseLock(); }""")
+_tr("""        hist[mat].push(entry);
+        storeSet(key, JSON.stringify(hist));
+      }
+      return { ok: true, id: entry.id };""", """        hist[mat].push(entry);
+        storeSet(key, JSON.stringify(hist));
+        try { bvnConcluirAlunoEngajamento_(base, mat, entry.atend, { storeGet: storeGet, storeSet: storeSet }); } catch (eBv) { /* não impede o acionamento */ }
+      }
+      return { ok: true, id: entry.id };""")
+_tr("""      storeSet(key, JSON.stringify(hist));
+      return { ok: true, saved: entries.length };""", """      storeSet(key, JSON.stringify(hist));
+      try { entries.forEach(function(e) { if (e && e.matricula) bvnConcluirAlunoEngajamento_(e.base || base, e.matricula, e.atend, { storeGet: storeGet, storeSet: storeSet }); }); } catch (eBv) { /* não impede o envio */ }
+      return { ok: true, saved: entries.length };""")
 open(os.path.join(RAIZ,'gas/12_Engajamento.gs'),'w',encoding='utf8').write(out)
 print('ok', len(casos),'ações;', n_ss,'acessos à planilha;', n_p,'usos de propriedades isolados')

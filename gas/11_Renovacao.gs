@@ -218,6 +218,8 @@ function Renovacao_() {
         importar_alunos:       () => importarAlunos(d.alunos, d.ciclo),
         atualizar_status:      () => atualizarStatus(d.alunoId, d.status, d.ciclo),
         concluir_followup:     () => concluirFollowUp(d.followupId),
+        novos_listar:          () => bvnListarRenovacao_(),
+        novos_concluir:        () => bvnConcluir_(d.id, sess && sess.nome),
         salvar_atendentes:     () => salvarAtendentes(d.atendentes),
         carregar_atendentes:   () => carregarAtendentes(),
         registrar_envio:       () => registrarEnvio(d.envio || d),
@@ -515,6 +517,8 @@ function Renovacao_() {
         const aba = garantirAbaAlunos(ss, nomeAbaCiclo(ciclo));
         const h   = getHeadersAlunos();
         const lastRow = aba.getLastRow();
+        // alunos novos: compara com a última base importada antes de apagar a aba do ciclo
+        const _bvnAntes = (function () { try { return bvnIdsAntesRenovacao_(ss, aba, ciclo, nomeAbaCiclo); } catch (eBv) { return []; } })();
         if (lastRow > 1) aba.getRange(2, 1, lastRow - 1, Math.max(aba.getLastColumn(), h.length)).clearContent();
 
         aba.getRange(2, 9, Math.max(alunos.length, 1), 1).setNumberFormat('@');          // Período CSV como texto
@@ -527,7 +531,9 @@ function Renovacao_() {
         salvarConfigKey('ultima_atualizacao_' + ciclo, new Date().toLocaleString('pt-BR'));
         SpreadsheetApp.flush();
         log('IMPORTAÇÃO', alunos.length + ' alunos → ' + nomeAbaCiclo(ciclo), 'Sistema');
-        return { ok: true, importados: alunos.length, ciclo, aba: nomeAbaCiclo(ciclo) };
+        const novosBv = bvnDepoisImportarRenovacao_(_bvnAntes, alunos, ciclo);
+        if (novosBv) log('BOAS-VINDAS', novosBv + ' aluno(s) novo(s) no ciclo ' + ciclo + ': follow-up de boas-vindas criado', 'Sistema');
+        return { ok: true, importados: alunos.length, ciclo, aba: nomeAbaCiclo(ciclo), novos: novosBv };
       } finally { props.deleteProperty('importando_' + ciclo); lock.releaseLock(); }
     }
 
@@ -767,6 +773,7 @@ function Renovacao_() {
           ac.fuPara || ac.colab || '', ciclo, numeroWpp,
         ]]);
         log('ACIONAMENTO', `${ac.tipo} · aluno ${ac.alunoId} · ciclo ${ciclo || '?'}`, ac.colab);
+        try { bvnConcluirAlunoRenovacao_(ac.alunoId, ac.colab); } catch (eBv) { /* não impede o acionamento */ }
         return { ok: true, id: idStr, ts: tsAgora };
       } finally { lock.releaseLock(); }
     }
@@ -1976,7 +1983,7 @@ function Renovacao_() {
   return Renovacao_.ns;
 }
 
-const ACOES_RENOVACAO = ['ping', 'login', 'logout', 'sessao', 'trocar_senha', 'usuarios_listar', 'usuario_salvar', 'usuario_resetar_senha', 'usuario_remover', 'sync', 'carregar_alunos', 'listar_alunos', 'listar_acionamentos', 'listar_envios', 'listar_ciclos', 'dashboard', 'dashboard_periodos', 'velocidade', 'ranking_colab', 'followups_hoje', 'alunos_sem_acionamento', 'config', 'exportar_csv', 'salvar_acionamento', 'salvar_aluno', 'importar_alunos', 'atualizar_status', 'concluir_followup', 'salvar_atendentes', 'carregar_atendentes', 'registrar_envio', 'enviar_email', 'enviar_sms', 'salvar_smtp', 'testar_email', 'importar_drive', 'importar_drive_single', 'salvar_config', 'remover_config', 'remover_config_prefixo', 'remover_duplicatas', 'registrar_acesso', 'bv_marcar', 'enviar_relatorio_diario'];
+const ACOES_RENOVACAO = ['ping', 'login', 'logout', 'sessao', 'trocar_senha', 'usuarios_listar', 'usuario_salvar', 'usuario_resetar_senha', 'usuario_remover', 'sync', 'carregar_alunos', 'listar_alunos', 'listar_acionamentos', 'listar_envios', 'listar_ciclos', 'dashboard', 'dashboard_periodos', 'velocidade', 'ranking_colab', 'followups_hoje', 'alunos_sem_acionamento', 'config', 'exportar_csv', 'salvar_acionamento', 'salvar_aluno', 'importar_alunos', 'atualizar_status', 'concluir_followup', 'salvar_atendentes', 'carregar_atendentes', 'registrar_envio', 'enviar_email', 'enviar_sms', 'salvar_smtp', 'testar_email', 'importar_drive', 'importar_drive_single', 'salvar_config', 'remover_config', 'remover_config_prefixo', 'remover_duplicatas', 'registrar_acesso', 'bv_marcar', 'enviar_relatorio_diario', 'novos_listar', 'novos_concluir'];
 const ACOES_RENOVACAO_NO_NUCLEO = ['login', 'logout', 'sessao', 'trocar_senha', 'usuarios_listar', 'usuario_salvar', 'usuario_resetar_senha', 'usuario_remover'];
 
 function Modulo_renovacao() {

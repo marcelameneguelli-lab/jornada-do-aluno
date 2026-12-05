@@ -441,6 +441,7 @@ function Engajamento_() {
         if (!hist[mat]) hist[mat] = [];
         hist[mat].push(entry);
         storeSet(key, JSON.stringify(hist));
+        try { bvnConcluirAlunoEngajamento_(base, mat, entry.atend, { storeGet: storeGet, storeSet: storeSet }); } catch (eBv) { /* não impede o acionamento */ }
       }
       return { ok: true, id: entry.id };
     }
@@ -468,6 +469,7 @@ function Engajamento_() {
         }
       });
       storeSet(key, JSON.stringify(hist));
+      try { entries.forEach(function(e) { if (e && e.matricula) bvnConcluirAlunoEngajamento_(e.base || base, e.matricula, e.atend, { storeGet: storeGet, storeSet: storeSet }); }); } catch (eBv) { /* não impede o envio */ }
       return { ok: true, saved: entries.length };
     }
 
@@ -720,7 +722,14 @@ function Engajamento_() {
       }
       if (!data || !data.followups) return { ok: false, error: 'followups ausente', received: JSON.stringify(data) };
       var base = data.base || 'impar';
-      storeSet('FollowupsJSON_' + base, JSON.stringify(data.followups));
+      // boas-vindas criadas no servidor depois que a pessoa carregou a lista não somem nem reabrem
+      var _lkFu = bloqueio_(15000);
+      try {
+        var _fuSrv = {};
+        try { _fuSrv = JSON.parse(storeGet('FollowupsJSON_' + base) || '{}') || {}; } catch (eFu) { _fuSrv = {}; }
+        storeSet('FollowupsJSON_' + base, JSON.stringify(bvnMesclarFollowups_(_fuSrv, data.followups)));
+        bvnLimparCacheEngajamento_(base);
+      } finally { _lkFu.releaseLock(); }
       return { ok: true, base: base };
     }
 
@@ -1238,7 +1247,10 @@ function Engajamento_() {
           return { ok: true, msg: 'Parte ' + (parte + 1) + '/' + total + ' recebida.' };
         }
 
-        // Última parte: salva definitivamente e limpa temp
+        // Última parte: alunos novos (comparando com a base que estava salva) ganham follow-up de boas-vindas
+        var _bvnNovos = 0;
+        try { _bvnNovos = bvnDepoisImportarEngajamento_(base, storeGet(chave), acumulado, { storeGet: storeGet, storeSet: storeSet }); } catch (eBv) { Logger.log('Boas-vindas: ' + eBv.message); }
+        // salva definitivamente e limpa temp
         storeSet(chave, JSON.stringify(acumulado));
         // Salva timestamp de publicação (usado pelos atendentes para detectar base nova)
         var ts = new Date().getTime();
@@ -1251,7 +1263,7 @@ function Engajamento_() {
         } catch(e) {}
 
         Logger.log('✅ Base "' + base + '" salva: ' + acumulado.length + ' registros (ts=' + ts + ')');
-        return { ok: true, msg: 'Base "' + base + '" salva com ' + acumulado.length + ' registros.', ts: ts };
+        return { ok: true, msg: 'Base "' + base + '" salva com ' + acumulado.length + ' registros.', ts: ts, novos: _bvnNovos };
       } catch(e) {
         return { ok: false, msg: 'Erro ao salvar base: ' + e.message };
       }
