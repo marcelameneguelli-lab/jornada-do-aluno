@@ -397,6 +397,50 @@ s=troca(s,"""      else if(d && d.ok) conferir(3);""","""      else if(d && d.ok
         bvnCarregar();
       }""")
 
+# 6g. (11/12/2026) alerta da tela inicial abre o Follow-Up só com as boas-vindas (?tela=boasvindas),
+#     e o Follow-Up ganha o filtro "Só boas-vindas (alunos novos)".
+s=troca(s,"""  if(filtroAtual === 'meus' && S.colab) {
+    fu = fu.filter(f => f._bvn || (f.fuPara || f.colab) === S.colab);
+  }""","""  if(filtroAtual === 'meus' && S.colab) {
+    fu = fu.filter(f => f._bvn || (f.fuPara || f.colab) === S.colab);
+  }
+  const soBvn = !!window._fuSoBvn;
+  if(soBvn) fu = fu.filter(f => f._bvn);""")
+s=troca(s,"""    <select onchange="window._fuFiltro=this.value;rFollowup()" style="font-size:12px;padding:5px 8px;border-radius:6px;border:1px solid var(--cbr)">
+      <option value="todos" ${filtroAtual==='todos'?'selected':''}>Todos os atendentes</option>
+      <option value="meus" ${filtroAtual==='meus'?'selected':''}>Somente os meus</option>
+    </select>""","""    <select onchange="window._fuFiltro=this.value;rFollowup()" style="font-size:12px;padding:5px 8px;border-radius:6px;border:1px solid var(--cbr)">
+      <option value="todos" ${filtroAtual==='todos'?'selected':''}>Todos os atendentes</option>
+      <option value="meus" ${filtroAtual==='meus'?'selected':''}>Somente os meus</option>
+    </select>
+    <select id="fu-filtro-tipo" onchange="window._fuSoBvn=this.value==='bvn';rFollowup()" style="font-size:12px;padding:5px 8px;border-radius:6px;border:1px solid var(--cbr)">
+      <option value="" ${soBvn?'':'selected'}>Todos os tipos</option>
+      <option value="bvn" ${soBvn?'selected':''}>🆕 Só boas-vindas (alunos novos)</option>
+    </select>""")
+s=troca(s,"""  ? '<div class="tw" style="padding:40px;text-align:center;color:var(--ct);font-size:14px">&#10003; Nenhum follow-up pendente!</div>'""","""  ? '<div class="tw" style="padding:40px;text-align:center;color:var(--ct);font-size:14px">&#10003; ' + (soBvn ? 'Nenhum aluno novo aguardando boas-vindas!' : 'Nenhum follow-up pendente!') + '</div>'""")
+# o filtro vale enquanto a pessoa está no Follow-Up
+s=troca(s,"""  if(t === 'followup' || t === 'dash') bvnCarregar();""","""  if(t === 'followup' || t === 'dash') bvnCarregar();
+  if(t !== 'followup') window._fuSoBvn = false;""")
+s=troca(s,"""  try { checkAlertas(); ir('dash'); } catch(e) { console.error('ir dash:', e); }""","""  try { checkAlertas(); telaInicialJornada(); } catch(e) { console.error('ir dash:', e); }""")
+s=troca(s,"""  if(!podeVer(window._telaAtiva || 'dash')) ir('dash');
+  else { try { ir(window._telaAtiva || 'dash'); } catch(e) {} }
+}""","""  if(!window._bvnAbriu && /[?&]tela=boasvindas/.test(location.search)) { try { telaInicialJornada(); } catch(e) {} return; }
+  if(!podeVer(window._telaAtiva || 'dash')) ir('dash');
+  else { try { ir(window._telaAtiva || 'dash'); } catch(e) {} }
+}""")
+s=troca(s,"""function bvnConcluir(id) {""","""// veio do alerta da tela inicial (?tela=boasvindas): abre o Follow-Up só com os alunos novos, de todos os ciclos
+function telaInicialJornada() {
+  var t = ''; try { t = new URLSearchParams(location.search).get('tela') || ''; } catch(e) {}
+  if(t === 'boasvindas' && !window._bvnAbriu) {
+    window._bvnAbriu = true;
+    window._fuCiclo = 'todos'; window._fuFiltro = 'todos';
+    ir('followup'); window._fuSoBvn = true; rFollowup();
+    return;
+  }
+  ir('dash');
+}
+function bvnConcluir(id) {""")
+
 # 7. service worker é o da Jornada
 s=troca(s,"// ═══ PWA — registrar o Service Worker (permite instalar como app) ═══\nif('serviceWorker' in navigator) {","// ═══ PWA: o service worker é o da Jornada (tela base) ═══\nif(false) {")
 os.makedirs(os.path.join(RAIZ,'app/modulos/renovacao'),exist_ok=True)

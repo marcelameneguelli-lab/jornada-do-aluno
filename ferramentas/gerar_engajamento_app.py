@@ -356,6 +356,48 @@ s=troca(s,"""  if (!tpl)   { showToast('Digite a mensagem antes de disparar.'); 
   if (_erroWppFin) { showToast(_erroWppFin); return; }
   var _numeroWppFin = window._campoWppFin ? window._campoWppFin.valor() : '';""")
 s=troca(s,"""      return { COD_MATRICULA: r.COD_MATRICULA, NOM_ALUNO: r.NOM_ALUNO, canal: canal,""","""      return { COD_MATRICULA: r.COD_MATRICULA, NOM_ALUNO: r.NOM_ALUNO, canal: canal, numero_wpp: /whats/i.test(canal) ? _numeroWppFin : '',""")
+# 4e. (11/12/2026) alerta "Alunos novos aguardando boas-vindas" da tela inicial: abre o Follow-up só com eles
+#     (?tela=boasvindas). O filtro também fica no Follow-up para usar a qualquer momento.
+s=troca(s,"""      <select id="fu-atend-filter" onchange="renderFollowup()" style="height:28px;padding:0 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--surface)">
+        <option value="">Todos os atendentes</option>
+      </select>""","""      <select id="fu-atend-filter" onchange="renderFollowup()" style="height:28px;padding:0 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--surface)">
+        <option value="">Todos os atendentes</option>
+      </select>
+      <select id="fu-tipo-filter" onchange="renderFollowup()" style="height:28px;padding:0 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--surface)">
+        <option value="">Todos os motivos</option>
+        <option value="bvn">🆕 Só boas-vindas (alunos novos)</option>
+      </select>""")
+s=troca(s,"""  let items = allItems.filter(({fu, fuDateISO}) => {
+    if (atendFilter && (fu.atend || '') !== atendFilter) return false;""","""  var _tipoFuEl = document.getElementById('fu-tipo-filter');
+  var _soBvn = !!(_tipoFuEl && _tipoFuEl.value === 'bvn');
+  let items = allItems.filter(({fu, fuDateISO}) => {
+    if (_soBvn && fu.auto !== 'bvn') return false;
+    if (atendFilter && (fu.atend || '') !== atendFilter) return false;""")
+s=troca(s,"""      if (pai && p === 'evasao') { pai.location.hash = '#/s/evasao'; return; } // Evasão virou sistema próprio
+      return _show.apply(this, arguments);
+    };
+    return;""","""      if (pai && p === 'evasao') { pai.location.hash = '#/s/evasao'; return; } // Evasão virou sistema próprio
+      return _show.apply(this, arguments);
+    };
+    if (q.get('tela') === 'boasvindas') {
+      // veio do alerta da tela inicial: Follow-up só com os alunos novos, de todos os atendentes
+      var _abrirBv = function () {
+        var t = document.getElementById('fu-tipo-filter'); if (t) t.value = 'bvn';
+        var a = document.getElementById('fu-atend-filter'); if (a) a.value = '';
+        var f = document.getElementById('fu-filter'); if (f) f.value = 'todos';
+        _show('followup');
+      };
+      setTimeout(_abrirBv, 50);
+      // a base e os follow-ups do servidor chegam depois: mostra de novo se a pessoa ainda estiver no Follow-up
+      var _nBv = 0, _itBv = setInterval(function () {
+        var pg = document.getElementById('page-followup'), t = document.getElementById('fu-tipo-filter');
+        if (++_nBv > 20 || !pg || !pg.classList.contains('active')) { clearInterval(_itBv); return; }
+        try { renderFollowup(); } catch (e) {}
+        if (document.querySelectorAll('#fu-list tbody tr').length) clearInterval(_itBv); // já chegou: para de redesenhar
+      }, 1500);
+    }
+    return;""")
+
 # 5. service worker é o da Jornada
 s=troca(s,"if ('serviceWorker' in navigator && location.protocol === 'https:') {","if (false) { // Jornada: service worker único na tela base")
 os.makedirs(os.path.join(RAIZ,'app/modulos/engajamento'),exist_ok=True)

@@ -167,11 +167,11 @@
     if (!caixa || !r || !r.ok) return;
     const nomes = { renovacao: 'Renovação', engajamento: 'Engajamento' };
     const itens = meus.filter(id => r[id] > 0)
-      .map(id => `<a href="#/s/${id}">${nomes[id]}: <b>${r[id].toLocaleString('pt-BR')}</b></a>`);
+      .map(id => `<a href="#/s/${id}?tela=boasvindas" title="Abre o Follow-Up só com os alunos novos">${nomes[id]}: <b>${r[id].toLocaleString('pt-BR')}</b> →</a>`);
     if (!itens.length) return;
     caixa.className = 'aviso-novos';
     caixa.innerHTML = `<span class="an-ic">🆕</span><div><b>Alunos novos aguardando boas-vindas</b><br>
-      <span class="an-desc">Entraram na última base importada. O follow-up está no menu Follow-Up de cada sistema, para a equipe toda.</span>
+      <span class="an-desc">Entraram na última base importada. Clique no sistema para ver só esses alunos no Follow-Up (são da equipe toda).</span>
       <div class="an-links">${itens.join('')}</div></div>`;
     caixa.hidden = false;
   }

@@ -895,6 +895,10 @@ input[type=checkbox].row-cb,input[type=checkbox]#cb-all{width:15px;height:15px;c
       <select id="fu-atend-filter" onchange="renderFollowup()" style="height:28px;padding:0 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--surface)">
         <option value="">Todos os atendentes</option>
       </select>
+      <select id="fu-tipo-filter" onchange="renderFollowup()" style="height:28px;padding:0 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;background:var(--surface)">
+        <option value="">Todos os motivos</option>
+        <option value="bvn">🆕 Só boas-vindas (alunos novos)</option>
+      </select>
       <span id="fu-count" style="font-size:12px;color:var(--text3)"></span>
       <button id="btn-sinc-fu" class="btn btn-sm" onclick="sincFuGAS()" title="Buscar follow-ups de todos os atendentes">☁️ Sincronizar</button>
       <button class="btn btn-sm" onclick="renderFollowup()" style="margin-left:auto">↻ Atualizar</button>
@@ -5693,7 +5697,10 @@ function renderFollowup() {
   document.getElementById('fu-cnt-future').textContent = future.length;
 
   // Filtrar para a lista
+  var _tipoFuEl = document.getElementById('fu-tipo-filter');
+  var _soBvn = !!(_tipoFuEl && _tipoFuEl.value === 'bvn');
   let items = allItems.filter(({fu, fuDateISO}) => {
+    if (_soBvn && fu.auto !== 'bvn') return false;
     if (atendFilter && (fu.atend || '') !== atendFilter) return false;
     if (filter === 'concluido') return fu.done;
     if (fu.done) return false;
@@ -10499,6 +10506,23 @@ function _jornadaModo() {
       if (pai && p === 'evasao') { pai.location.hash = '#/s/evasao'; return; } // Evasão virou sistema próprio
       return _show.apply(this, arguments);
     };
+    if (q.get('tela') === 'boasvindas') {
+      // veio do alerta da tela inicial: Follow-up só com os alunos novos, de todos os atendentes
+      var _abrirBv = function () {
+        var t = document.getElementById('fu-tipo-filter'); if (t) t.value = 'bvn';
+        var a = document.getElementById('fu-atend-filter'); if (a) a.value = '';
+        var f = document.getElementById('fu-filter'); if (f) f.value = 'todos';
+        _show('followup');
+      };
+      setTimeout(_abrirBv, 50);
+      // a base e os follow-ups do servidor chegam depois: mostra de novo se a pessoa ainda estiver no Follow-up
+      var _nBv = 0, _itBv = setInterval(function () {
+        var pg = document.getElementById('page-followup'), t = document.getElementById('fu-tipo-filter');
+        if (++_nBv > 20 || !pg || !pg.classList.contains('active')) { clearInterval(_itBv); return; }
+        try { renderFollowup(); } catch (e) {}
+        if (document.querySelectorAll('#fu-list tbody tr').length) clearInterval(_itBv); // já chegou: para de redesenhar
+      }, 1500);
+    }
     return;
   }
   raiz.classList.add('jornada-modo', 'jornada-modo-' + modo);

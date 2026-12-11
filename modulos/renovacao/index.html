@@ -1180,6 +1180,17 @@ function bvnPendentes() {
              obs: 'Aluno novo: não estava na base importada anteriormente', data: dt, _ts: Number(b.criadoTs) || 0, _bvn: true };
   });
 }
+// veio do alerta da tela inicial (?tela=boasvindas): abre o Follow-Up só com os alunos novos, de todos os ciclos
+function telaInicialJornada() {
+  var t = ''; try { t = new URLSearchParams(location.search).get('tela') || ''; } catch(e) {}
+  if(t === 'boasvindas' && !window._bvnAbriu) {
+    window._bvnAbriu = true;
+    window._fuCiclo = 'todos'; window._fuFiltro = 'todos';
+    ir('followup'); window._fuSoBvn = true; rFollowup();
+    return;
+  }
+  ir('dash');
+}
 function bvnConcluir(id) {
   BVN_OK[id] = 1;
   if(!localStorage.getItem('gasUrl')) return;
@@ -1446,6 +1457,7 @@ function ir(t) {
   try { if(fn) fn(); } catch(e) { console.error('[ir] erro em r'+t+'():', e.message, e.stack); }
   try { checkAlertas(); } catch(e) { console.error('[ir] checkAlertas:', e); }
   if(t === 'followup' || t === 'dash') bvnCarregar();
+  if(t !== 'followup') window._fuSoBvn = false;
   // Ao abrir followup ou dash, forçar sync imediato para dados frescos
   if((t === 'followup' || t === 'dash') && localStorage.getItem('gasUrl')) {
     setTimeout(function() {
@@ -3746,6 +3758,8 @@ function rFollowup() {
   if(filtroAtual === 'meus' && S.colab) {
     fu = fu.filter(f => f._bvn || (f.fuPara || f.colab) === S.colab);
   }
+  const soBvn = !!window._fuSoBvn;
+  if(soBvn) fu = fu.filter(f => f._bvn);
 
   const atrasados = fu.filter(f=>{ var d=parseFuData(f.fuData); return d && d<hoje; });
   const hoje_fu   = fu.filter(f=>{ var d=parseFuData(f.fuData); return d && d.getTime()===hoje.getTime(); });
@@ -3833,11 +3847,15 @@ function rFollowup() {
       <option value="todos" ${filtroAtual==='todos'?'selected':''}>Todos os atendentes</option>
       <option value="meus" ${filtroAtual==='meus'?'selected':''}>Somente os meus</option>
     </select>
+    <select id="fu-filtro-tipo" onchange="window._fuSoBvn=this.value==='bvn';rFollowup()" style="font-size:12px;padding:5px 8px;border-radius:6px;border:1px solid var(--cbr)">
+      <option value="" ${soBvn?'':'selected'}>Todos os tipos</option>
+      <option value="bvn" ${soBvn?'selected':''}>🆕 Só boas-vindas (alunos novos)</option>
+    </select>
     <button class="btn bs bpq" onclick="rFollowup()">🔄 Atualizar</button>
   </div>
 </div>
 ${total===0
-  ? '<div class="tw" style="padding:40px;text-align:center;color:var(--ct);font-size:14px">&#10003; Nenhum follow-up pendente!</div>'
+  ? '<div class="tw" style="padding:40px;text-align:center;color:var(--ct);font-size:14px">&#10003; ' + (soBvn ? 'Nenhum aluno novo aguardando boas-vindas!' : 'Nenhum follow-up pendente!') + '</div>'
   : `<div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">
       ${coluna('Atrasado','vermelho','#C0392B',atrasados,'atrasado')}
       ${coluna('Hoje','laranja','#E67E22',hoje_fu,'hoje')}
@@ -5240,6 +5258,7 @@ function entrarNoSistema() {
   } else {
     try { carregarHistoricoGAS(); iniciarRealtime(); registrarAcessoGAS('entrada'); } catch(e) {}
   }
+  if(!window._bvnAbriu && /[?&]tela=boasvindas/.test(location.search)) { try { telaInicialJornada(); } catch(e) {} return; }
   if(!podeVer(window._telaAtiva || 'dash')) ir('dash');
   else { try { ir(window._telaAtiva || 'dash'); } catch(e) {} }
 }
@@ -8124,7 +8143,7 @@ function _entrarComo(usuario) {
   var menuAdmin = document.getElementById('menu-admin');
   if(menuAdmin) menuAdmin.style.display = usuario.perfil === 'admin' ? 'flex' : 'none';
   // Navegar para o dashboard e iniciar sync
-  try { checkAlertas(); ir('dash'); } catch(e) { console.error('ir dash:', e); }
+  try { checkAlertas(); telaInicialJornada(); } catch(e) { console.error('ir dash:', e); }
   if(localStorage.getItem('gasUrl')) {
     setTimeout(function(){
       try { carregarHistoricoGAS(); setTimeout(iniciarRealtime, 2000); } catch(e){}
