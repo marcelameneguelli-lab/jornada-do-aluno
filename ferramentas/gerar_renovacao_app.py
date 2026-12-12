@@ -536,6 +536,79 @@ function rConfig() {""")
 s=troca(s,"""  if(t !== 'followup') window._fuSoBvn = false;""","""  if(t !== 'followup') window._fuSoBvn = false;
   if(t === 'config') setTimeout(carregarCiclosCfg, 0);""")
 
+# 6i. (12/12/2026)
+#   a) envio em lote grava um trecho da mensagem no acionamento, e o histórico mostra o trecho
+#      também dos envios antigos (busca a mensagem no registro do envio)
+#   b) selo "🤝 PROMESSA" não aparece para aluno já renovado
+#   c) tabulação obrigatória: o status sai da aba de dados e entra no formulário do acionamento,
+#      sem nada escolhido; não registra sem escolher (mesmo que o status não tenha mudado)
+s=troca(s,"""    colab:S.colab||'Envio em lote', obs:'Envio em lote: '+tplNome, data:hoje, hora:hora,""","""    colab:S.colab||'Envio em lote', obs:'Envio em lote: '+tplNome+' · "'+trechoMsg(msg)+'"', data:hoje, hora:hora,""")
+s=troca(s,"""function loteRegistrar(a, canal, msg, tplNome) {""","""// trecho curto da mensagem enviada, para o histórico do aluno
+function trechoMsg(msg, n) {
+  n = n || 140;
+  var t = String(msg || '').replace(/\\s+/g, ' ').trim();
+  return t.length > n ? t.slice(0, n - 1) + '…' : t;
+}
+// observação do acionamento; envio em lote antigo (sem trecho) busca a mensagem no registro do envio
+function obsAcTexto(ac) {
+  var o = String(ac && ac.obs || '');
+  if(acEhLote(ac) && o.indexOf(' · "') < 0) {
+    var idEnv = Number(ac.id) - 1;
+    var env = ENVIOS.find(function(e){ return Number(e.id) === idEnv; })
+      || ENVIOS.find(function(e){ return String(e.alunoId) === String(ac.alunoId) && e.data === ac.data && e.msg && ('Envio em lote: ' + e.tplNome) === o; });
+    if(env && env.msg) o += ' · "' + trechoMsg(env.msg) + '"';
+  }
+  return o;
+}
+function loteRegistrar(a, canal, msg, tplNome) {""")
+s=troca(s,"""          <span style="font-size:12px">${ac.obs||'—'}</span>""","""          <span style="font-size:12px">${escEv(obsAcTexto(ac))||'—'}</span>""")
+s=troca(s,"""        <span style="flex:1">${escEv(ac.data)} · ${escEv(ac.colab)} · ${escEv(ac.tipo)}${ac.obs?' · '+escEv(ac.obs):''}</span>""","""        <span style="flex:1">${escEv(ac.data)} · ${escEv(ac.colab)} · ${escEv(ac.tipo)}${ac.obs?' · '+escEv(obsAcTexto(ac)):''}</span>""")
+s=troca(s,"""      + (ac.obs ? '<div style="font-size:11px;color:var(--tx);margin-top:2px;font-style:italic">&ldquo;' + (ac.obs||'').substring(0,80) + '&rdquo;</div>' : '')""","""      + (ac.obs ? '<div style="font-size:11px;color:var(--tx);margin-top:2px;font-style:italic">&ldquo;' + escEv(acEhLote(ac) ? obsAcTexto(ac) : (ac.obs||'').substring(0,80)) + '&rdquo;</div>' : '')""")
+# b) promessa só para quem ainda não renovou
+s=troca(s,"""                ${a.promessaVigente?'<span class="badge bvd\"""","""                ${a.promessaVigente&&a.status!=='Renovado'&&!csvRenovado(a)?'<span class="badge bvd\"""")
+# c) tabulação no formulário do acionamento
+s=troca(s,"""  <div class="fg" style="margin-top:12px">
+    <label>Status atual</label>
+    <select id="status-al" onchange="toggleObjecaoBox()">
+      ${['Pendente','Em negociação','Renovado','Evadido','Trancamento'].map(s=>`<option ${a.status===s?'selected':''}>${s}</option>`).join('')}
+    </select>
+    ${htmlObjecaoBox(a)}
+  </div>""","""  <div class="fg" style="margin-top:12px">
+    <label>Status atual</label>
+    <div><span class="badge ${a.status==='Renovado'?'bvd':a.status==='Em negociação'?'bla':'bcz'}">${escEv(a.status||'Pendente')}</span>
+      <span style="font-size:11px;color:var(--ct);margin-left:6px">Muda pela tabulação, na aba Acionamento.</span></div>
+  </div>""")
+s=troca(s,"""  <div class="fg">
+    <label>Observações <span style="color:var(--vm);font-size:11px">★ obrigatório</span></label>
+    <textarea
+      id="obs-ac\"""","""  <div class="fg" id="tab-ac-box">
+    <label>Tabulação deste acionamento <span style="color:var(--vm);font-size:11px">★ obrigatório</span></label>
+    <select id="status-al" onchange="toggleObjecaoBox();this.style.border='';var e=document.getElementById('tab-erro');if(e)e.style.display='none'" style="max-width:340px">
+      <option value="">Escolha o resultado deste contato...</option>
+      ${['Pendente','Em negociação','Renovado','Evadido','Trancamento'].map(s=>`<option>${s}</option>`).join('')}
+    </select>
+    <div style="font-size:11px;color:var(--ct);margin-top:3px">Status atual do aluno: <b>${escEv(a.status||'Pendente')}</b>. Escolha a cada acionamento, mesmo que não tenha mudado.</div>
+    <div id="tab-erro" style="display:none;font-size:12px;color:var(--vm);font-weight:700;margin-top:3px">Escolha a tabulação antes de registrar.</div>
+    ${htmlObjecaoBox(Object.assign({}, a, { status: '' }))}
+  </div>
+
+  <div class="fg">
+    <label>Observações <span style="color:var(--vm);font-size:11px">★ obrigatório</span></label>
+    <textarea
+      id="obs-ac\"""")
+s=troca(s,"""  var _erroWpp = window._campoWppRenov ? window._campoWppRenov.validar() : '';
+  if(_erroWpp) { mostrarToast('&#9888;️ ' + _erroWpp); window._salvandoAcionamento = false; return; }""","""  var _erroWpp = window._campoWppRenov ? window._campoWppRenov.validar() : '';
+  if(_erroWpp) { mostrarToast('&#9888;️ ' + _erroWpp); window._salvandoAcionamento = false; return; }
+  // ★ TABULAÇÃO OBRIGATÓRIA a cada acionamento
+  var _tabEl = document.getElementById('status-al');
+  if(_tabEl && !_tabEl.value) {
+    _tabEl.style.border = '2px solid var(--vm)';
+    var _te = document.getElementById('tab-erro'); if(_te) _te.style.display = 'block';
+    try { _tabEl.scrollIntoView({ block: 'center' }); _tabEl.focus(); } catch(e) {}
+    mostrarToast('&#9888;️ Escolha a tabulação deste acionamento (resultado do contato) antes de registrar.');
+    window._salvandoAcionamento = false; return;
+  }""")
+
 # 7. service worker é o da Jornada
 s=troca(s,"// ═══ PWA — registrar o Service Worker (permite instalar como app) ═══\nif('serviceWorker' in navigator) {","// ═══ PWA: o service worker é o da Jornada (tela base) ═══\nif(false) {")
 os.makedirs(os.path.join(RAIZ,'app/modulos/renovacao'),exist_ok=True)

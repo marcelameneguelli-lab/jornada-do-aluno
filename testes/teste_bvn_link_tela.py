@@ -40,7 +40,7 @@ with sync_playwright() as p:
     rn=frame(pg,'renovacao'); rn.wait_for_function("typeof BASES!=='undefined' && BASES['2026.1'] && BASES['2026.1'].length>=6", timeout=20000)
     alvo=rn.evaluate("BASES['2026.1'].find(function(a){return a.id!=='NOVO1'&&a.id!=='NOVO2';}).id")
     rn.evaluate("id=>{ abrirAluno(id); }", alvo); pg.wait_for_timeout(500)
-    rn.evaluate("""(function(){ document.getElementById('status-al').value='Em Contato'; document.getElementById('tipo-ac').value='Ligação'; document.getElementById('obs-ac').value='Retorno combinado';
+    rn.evaluate("""(function(){ document.getElementById('status-al').value='Pendente'; document.getElementById('tipo-ac').value='Ligação'; document.getElementById('obs-ac').value='Retorno combinado';
       var h=new Date(); var d=String(h.getDate()).padStart(2,'0')+'/'+String(h.getMonth()+1).padStart(2,'0')+'/'+h.getFullYear();
       var fd=document.getElementById('fu-data'); if(fd){ fd.value = fd.type==='date' ? h.toISOString().slice(0,10) : d; }
       salvarAcionamento(); })()"""); pg.wait_for_timeout(2500)

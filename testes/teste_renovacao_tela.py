@@ -24,7 +24,7 @@ with sync_playwright() as p:
     fr.evaluate("ir('alunos')"); pg.wait_for_timeout(600); assert fr.locator('text=Renova Exemplo 1').count()>0; ok('lista de alunos mostra a base')
     pg.screenshot(path='/home/claude/testes/tela_renovacao_alunos.png')
     fr.evaluate("abrirAluno('R1')"); pg.wait_for_timeout(400)
-    fr.evaluate("document.getElementById('obs-ac').value='Contato feito pela Jornada'"); fr.evaluate("salvarAcionamento()"); pg.wait_for_timeout(2500)
+    fr.evaluate("document.getElementById('status-al').value='Pendente'; document.getElementById('obs-ac').value='Contato feito pela Jornada'"); fr.evaluate("salvarAcionamento()"); pg.wait_for_timeout(2500)
     tok=pg.evaluate("JSON.parse(localStorage.getItem('jornada_sessao')).token")
     r=api({'acao':'renovacao.listar_acionamentos','token':tok})
     linhas=json.dumps(r, ensure_ascii=False)

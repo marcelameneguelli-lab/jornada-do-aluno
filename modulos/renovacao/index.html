@@ -2562,7 +2562,7 @@ function rAlunos() {
                 <strong style="font-size:13px">${a.nome}</strong>
                 ${a.formando?'<br><span class="badge baz" style="font-size:10px;margin-top:2px;display:inline-block">FORMANDO</span>':''}
                 ${a.pastaVermelha?'<span class="badge bvm" style="font-size:10px;margin-left:3px">&#x25CF; PRIO</span>':''}
-                ${a.promessaVigente?'<span class="badge bvd" style="font-size:10px;margin-left:3px" title="Promessa de pagamento vigente'+(a.vencPromessa?' até '+a.vencPromessa:'')+'">🤝 PROMESSA</span>':''}
+                ${a.promessaVigente&&a.status!=='Renovado'&&!csvRenovado(a)?'<span class="badge bvd" style="font-size:10px;margin-left:3px" title="Promessa de pagamento vigente'+(a.vencPromessa?' até '+a.vencPromessa:'')+'">🤝 PROMESSA</span>':''}
                 ${a.situacaoAluno && a.situacaoAluno.toUpperCase()!=='ATIVO'?'<span class="badge bcz" style="font-size:10px;margin-left:3px">'+escEv(a.situacaoAluno)+'</span>':''}
               </td>
               <td style="font-size:12px"><code>${a.matricula}</code></td>
@@ -2751,10 +2751,8 @@ function abrirAluno(id) {
 
   <div class="fg" style="margin-top:12px">
     <label>Status atual</label>
-    <select id="status-al" onchange="toggleObjecaoBox()">
-      ${['Pendente','Em negociação','Renovado','Evadido','Trancamento'].map(s=>`<option ${a.status===s?'selected':''}>${s}</option>`).join('')}
-    </select>
-    ${htmlObjecaoBox(a)}
+    <div><span class="badge ${a.status==='Renovado'?'bvd':a.status==='Em negociação'?'bla':'bcz'}">${escEv(a.status||'Pendente')}</span>
+      <span style="font-size:11px;color:var(--ct);margin-left:6px">Muda pela tabulação, na aba Acionamento.</span></div>
   </div>
   <div class="fg">
     <label>Ação recomendada</label>
@@ -2834,6 +2832,17 @@ function abrirAluno(id) {
     </div>
   </div>
 
+  <div class="fg" id="tab-ac-box">
+    <label>Tabulação deste acionamento <span style="color:var(--vm);font-size:11px">★ obrigatório</span></label>
+    <select id="status-al" onchange="toggleObjecaoBox();this.style.border='';var e=document.getElementById('tab-erro');if(e)e.style.display='none'" style="max-width:340px">
+      <option value="">Escolha o resultado deste contato...</option>
+      ${['Pendente','Em negociação','Renovado','Evadido','Trancamento'].map(s=>`<option>${s}</option>`).join('')}
+    </select>
+    <div style="font-size:11px;color:var(--ct);margin-top:3px">Status atual do aluno: <b>${escEv(a.status||'Pendente')}</b>. Escolha a cada acionamento, mesmo que não tenha mudado.</div>
+    <div id="tab-erro" style="display:none;font-size:12px;color:var(--vm);font-weight:700;margin-top:3px">Escolha a tabulação antes de registrar.</div>
+    ${htmlObjecaoBox(Object.assign({}, a, { status: '' }))}
+  </div>
+
   <div class="fg">
     <label>Observações <span style="color:var(--vm);font-size:11px">★ obrigatório</span></label>
     <textarea
@@ -2876,7 +2885,7 @@ function abrirAluno(id) {
         <div style="font-size:18px">${ac.tipo==='WhatsApp'?'💬':ac.tipo==='Ligação'?'📞':ac.tipo==='E-mail'?'✉️️':'🤝'}</div>
         <div style="flex:1">
           <strong>${ac.tipo}</strong> · <span style="font-size:11px;color:var(--ct)">${ac.data} · ${ac.colab}</span><br>
-          <span style="font-size:12px">${ac.obs||'—'}</span>
+          <span style="font-size:12px">${escEv(obsAcTexto(ac))||'—'}</span>
           ${ac.fuData?`<br><span style="font-size:11px;color:var(--la)">🔔 Follow-up: ${ac.fuData} · ${ac.fuTipo}</span>`:''}
         </div>
         <span class="badge ${ac.stAl==='Renovado'?'bvd':ac.stAl==='Em negociação'?'bla':'bcz'}" style="font-size:10px">${ac.stAl}</span>
@@ -2887,7 +2896,7 @@ function abrirAluno(id) {
     ${acsOutros.slice().reverse().slice(0,10).map(ac=>`
       <div style="display:flex;gap:8px;align-items:center;font-size:12px;padding:6px 0;border-bottom:1px dashed var(--cbr);opacity:.75">
         <span class="badge bcz" style="font-size:10px">${escEv(cicloDoAc(ac)||'anterior')}</span>
-        <span style="flex:1">${escEv(ac.data)} · ${escEv(ac.colab)} · ${escEv(ac.tipo)}${ac.obs?' · '+escEv(ac.obs):''}</span>
+        <span style="flex:1">${escEv(ac.data)} · ${escEv(ac.colab)} · ${escEv(ac.tipo)}${ac.obs?' · '+escEv(obsAcTexto(ac)):''}</span>
         ${ac.stAl?`<span class="badge bcz" style="font-size:10px">${escEv(ac.stAl)}</span>`:''}
       </div>`).join('')}
   </details>`:''}
@@ -3997,6 +4006,15 @@ function salvarAcionamento() {
   // ★ OBSERVAÇÃO OBRIGATÓRIA
   var _erroWpp = window._campoWppRenov ? window._campoWppRenov.validar() : '';
   if(_erroWpp) { mostrarToast('&#9888;️ ' + _erroWpp); window._salvandoAcionamento = false; return; }
+  // ★ TABULAÇÃO OBRIGATÓRIA a cada acionamento
+  var _tabEl = document.getElementById('status-al');
+  if(_tabEl && !_tabEl.value) {
+    _tabEl.style.border = '2px solid var(--vm)';
+    var _te = document.getElementById('tab-erro'); if(_te) _te.style.display = 'block';
+    try { _tabEl.scrollIntoView({ block: 'center' }); _tabEl.focus(); } catch(e) {}
+    mostrarToast('&#9888;️ Escolha a tabulação deste acionamento (resultado do contato) antes de registrar.');
+    window._salvandoAcionamento = false; return;
+  }
   if(!obs) {
     if(obsEl) { obsEl.classList.add('obs-required'); obsEl.focus(); }
     const errEl=document.getElementById('obs-error');
@@ -7121,6 +7139,23 @@ function loteAtualizarPreview() {
   el.textContent = (as ? 'Assunto: ' + loteAplicar(as.value, a) + '\n\n' : '') + loteAplicar(document.getElementById('lote-msg').value, a);
 }
 
+// trecho curto da mensagem enviada, para o histórico do aluno
+function trechoMsg(msg, n) {
+  n = n || 140;
+  var t = String(msg || '').replace(/\s+/g, ' ').trim();
+  return t.length > n ? t.slice(0, n - 1) + '…' : t;
+}
+// observação do acionamento; envio em lote antigo (sem trecho) busca a mensagem no registro do envio
+function obsAcTexto(ac) {
+  var o = String(ac && ac.obs || '');
+  if(acEhLote(ac) && o.indexOf(' · "') < 0) {
+    var idEnv = Number(ac.id) - 1;
+    var env = ENVIOS.find(function(e){ return Number(e.id) === idEnv; })
+      || ENVIOS.find(function(e){ return String(e.alunoId) === String(ac.alunoId) && e.data === ac.data && e.msg && ('Envio em lote: ' + e.tplNome) === o; });
+    if(env && env.msg) o += ' · "' + trechoMsg(env.msg) + '"';
+  }
+  return o;
+}
 function loteRegistrar(a, canal, msg, tplNome) {
   if(LOTE && LOTE.bv) { try { marcarBoasVindas([a.id]); } catch(e) {} }
   var ts = Date.now() * 10 + Math.floor(Math.random()*10);
@@ -7130,7 +7165,7 @@ function loteRegistrar(a, canal, msg, tplNome) {
     data:hoje, hora:hora, status:'enviado' };
   ENVIOS.push(env); pushEnvioGAS(env);
   var ac = { id:ts+1, alunoId:a.id, nomeAluno:a.nome||'', tipo: canal==='wpp'?'WhatsApp':'E-mail',
-    colab:S.colab||'Envio em lote', obs:'Envio em lote: '+tplNome, data:hoje, hora:hora,
+    colab:S.colab||'Envio em lote', obs:'Envio em lote: '+tplNome+' · "'+trechoMsg(msg)+'"', data:hoje, hora:hora,
     fuData:'', fuTipo:'', fuStatus:'OK', stAl:a.status, _ts:Date.now(), numero_wpp: canal==='wpp' ? (LOTE.numero_wpp || '') : '' };
   ACIONAMENTOS.push(ac); pushAcionamentoGAS(ac);
 }
@@ -8703,7 +8738,7 @@ function renderHistoricoAluno(alunoId) {
       + '<div class="hist-txt">'
       + '<div class="hist-tipo">' + (ac.tipo||'Acionamento') + ' &middot; <span style="font-weight:400;color:var(--ct)">' + (ac.colab||'') + '</span></div>'
       + '<div class="hist-det">' + (ac.data||'') + ' ' + (ac.hora||'') + (ac.stAl?' &middot; <span style="background:'+stBg+';border-radius:4px;padding:0 5px;font-size:10px">'+ac.stAl+'</span>':'') + '</div>'
-      + (ac.obs ? '<div style="font-size:11px;color:var(--tx);margin-top:2px;font-style:italic">&ldquo;' + (ac.obs||'').substring(0,80) + '&rdquo;</div>' : '')
+      + (ac.obs ? '<div style="font-size:11px;color:var(--tx);margin-top:2px;font-style:italic">&ldquo;' + escEv(acEhLote(ac) ? obsAcTexto(ac) : (ac.obs||'').substring(0,80)) + '&rdquo;</div>' : '')
       + fu
       + '</div></div>';
   }).join('');

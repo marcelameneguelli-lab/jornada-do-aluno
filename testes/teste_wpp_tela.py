@@ -66,7 +66,7 @@ with sync_playwright() as p:
     # Renovação
     pg.goto(B+'#/s/renovacao'); pg.wait_for_timeout(4000); rn=fr(pg,'modulos/renovacao'); rn.wait_for_function("typeof ALUNOS!=='undefined' && ALUNOS.length>=4", timeout=20000)
     rn.evaluate("abrirAluno('R1')"); rn.wait_for_selector('#ac-wpp select', state='attached'); print('   (renovação) visível:', rn.evaluate("getComputedStyle(document.getElementById('m-aluno')).display"), rn.evaluate("document.getElementById('ac-wpp').style.display"))
-    assert rn.evaluate("document.querySelector('#ac-wpp select').value")==ids['SSA Geral']; ok('Renovação: campo com o padrão na ficha'); rn.evaluate("(v)=>{const s=document.querySelector('#ac-wpp select'); s.value=v; s.dispatchEvent(new Event('change'));}", ids['Financeiro']); rn.evaluate("document.getElementById('obs-ac').value='Renovação por WhatsApp'"); rn.evaluate("salvarAcionamento()"); pg.wait_for_timeout(2500)
+    assert rn.evaluate("document.querySelector('#ac-wpp select').value")==ids['SSA Geral']; ok('Renovação: campo com o padrão na ficha'); rn.evaluate("(v)=>{const s=document.querySelector('#ac-wpp select'); s.value=v; s.dispatchEvent(new Event('change'));}", ids['Financeiro']); rn.evaluate("document.getElementById('status-al').value='Pendente'; document.getElementById('obs-ac').value='Renovação por WhatsApp'"); rn.evaluate("salvarAcionamento()"); pg.wait_for_timeout(2500)
     r=api({'acao':'renovacao.listar_acionamentos','token':tok()}); acs=[a for a in r.get('acionamentos',[]) if 'Renovação por WhatsApp' in str(a)]
     assert acs and acs[0].get('numero_wpp')==ids['Financeiro'], json.dumps(acs,ensure_ascii=False)[:300]; ok('Renovação grava o número no acionamento')
     # Formandos

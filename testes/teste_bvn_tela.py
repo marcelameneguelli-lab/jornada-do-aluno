@@ -50,7 +50,7 @@ with sync_playwright() as p:
     assert srv==['Calouro Dois'], srv; ok('OK conclui no servidor (sobra só Calouro Dois)')
 
     rn.evaluate("abrirAluno('NOVO2')"); pg.wait_for_timeout(500)
-    rn.evaluate("document.getElementById('status-al').value='Em Contato'; document.getElementById('tipo-ac').value='Ligação'; document.getElementById('obs-ac').value='Boas-vindas feitas'; salvarAcionamento()"); pg.wait_for_timeout(2500)
+    rn.evaluate("document.getElementById('status-al').value='Pendente'; document.getElementById('tipo-ac').value='Ligação'; document.getElementById('obs-ac').value='Boas-vindas feitas'; salvarAcionamento()"); pg.wait_for_timeout(2500)
     rn.evaluate("ir('followup')"); pg.wait_for_timeout(1500)
     assert rn.evaluate("document.querySelectorAll('.fu-bvn').length")==0
     srv=rn.evaluate("gasPost('novos_listar',{}).then(function(d){return d.itens.length;})"); assert srv==0, srv
