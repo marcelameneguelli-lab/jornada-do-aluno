@@ -80,6 +80,7 @@ function processar_(acao, d) {
       if ((mod.gestao || []).indexOf(nome) >= 0 && !regra.gestao && !(regra.bases && ACOES_BASES.indexOf(chave) >= 0)) return { ok: false, permissao: false, erro: 'Seu perfil não pode fazer isso.' };
     }
     const r = fn(d, eu) || {};
+    if (eu && r.ok !== false && !r.erro) { try { registrarImportacao_(chave, d, r, eu); } catch (eImp) { Logger.log('registro de importação: ' + eImp.message); } }
     if (eu && !r.me) r.me = publico_(eu); // o módulo pode devolver a identidade no formato dele
     return r;
   } catch (err) {

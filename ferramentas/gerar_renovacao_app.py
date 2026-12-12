@@ -441,6 +441,101 @@ function telaInicialJornada() {
 }
 function bvnConcluir(id) {""")
 
+# 6h. (12/12/2026) Ciclos arquivados (2026.2 e 2026.3): somem da lista de ciclos, da base carregada
+#     e dos follow-ups de "todos os ciclos". Os acionamentos continuam na ficha do aluno (Histórico).
+s=troca(s,"""function cicloLista() {
+  var s = {};
+  Object.keys(BASES).forEach(function(c){ if(BASES[c] && BASES[c].length) s[c] = 1; });
+  Object.keys(getCicloCfg()).forEach(function(c){ if(/^\\d{4}\\.\\d$/.test(c)) s[c] = 1; });
+  if(S.periodo) s[S.periodo] = 1;
+  return Object.keys(s).sort();
+}""","""function cicloLista() {
+  var s = {};
+  Object.keys(BASES).forEach(function(c){ if(BASES[c] && BASES[c].length) s[c] = 1; });
+  Object.keys(getCicloCfg()).forEach(function(c){ if(/^\\d{4}\\.\\d$/.test(c)) s[c] = 1; });
+  if(S.periodo) s[S.periodo] = 1;
+  return Object.keys(s).filter(function(c){ return !ehArquivado(c); }).sort();
+}
+// ── Ciclos arquivados: lista em Configuracoes (ciclos_arquivados), aba vira Arquivo_Alunos_<ciclo> ──
+function ciclosArquivados() { try { return JSON.parse(localStorage.getItem('ciclos_arq') || '[]') || []; } catch(e) { return []; } }
+function ehArquivado(c) { return !!c && ciclosArquivados().indexOf(normCiclo(c)) >= 0; }
+function aplicarArquivados(valor) {
+  var arr = Array.isArray(valor) ? valor : (function(){ try { return JSON.parse(valor || '[]') || []; } catch(e) { return []; } })();
+  arr = arr.map(normCiclo).filter(function(c){ return /^\\d{4}\\.\\d$/.test(c); });
+  var antes = localStorage.getItem('ciclos_arq') || '[]';
+  try { localStorage.setItem('ciclos_arq', JSON.stringify(arr)); } catch(e) {}
+  var mudou = false;
+  arr.forEach(function(c){ if(BASES[c]) { delete BASES[c]; mudou = true; } });
+  if(ehArquivado(S.periodo)) {
+    var resto = cicloLista();
+    if(resto.length) { trocarCiclo(resto[resto.length - 1], true); mudou = true; }
+  }
+  if(mudou) { _idxCiclos = null; try { salvarDados(); } catch(e) {} }
+  if(mudou || antes !== JSON.stringify(arr)) {
+    try { renderSeletorCiclo(); } catch(e) {}
+    var fn = { dash: rDash, alunos: rAlunos, followup: rFollowup }[window._telaAtiva || 'dash'];
+    if(fn) { try { fn(); } catch(e) {} }
+  }
+}
+// limpa o cache local logo ao abrir (antes de chegar a configuração do servidor)
+setTimeout(function(){ try { if(ciclosArquivados().length) aplicarArquivados(ciclosArquivados()); } catch(e) {} }, 0);""")
+s=troca(s,"""    try {
+      // Cada atendente escolhe o ciclo que está trabalhando. Prazo e meta""","""    try { aplicarArquivados(cfg.ciclos_arquivados || '[]'); } catch(e) {}
+    try {
+      // Cada atendente escolhe o ciclo que está trabalhando. Prazo e meta""")
+s=troca(s,"""function fuPendentes() {
+  var base = (window._fuCiclo === 'todos') ? ACIONAMENTOS : acsCiclo();""","""function fuPendentes() {
+  var base = (window._fuCiclo === 'todos') ? ACIONAMENTOS.filter(function(a){ return !ehArquivado(cicloDoAc(a)); }) : acsCiclo();""")
+s=troca(s,"""    if(!todos && b.ciclo !== S.periodo) return false;""","""    if(!todos && b.ciclo !== S.periodo) return false;
+    if(ehArquivado(b.ciclo)) return false;""")
+# Configurações: seção para arquivar e reativar ciclos (admin)
+s=troca(s,"""<!-- ═══ METAS POR MODALIDADE E BU ═══════════════════════════════ -->""","""${S.perfil==='admin'?`<div class="tw" id="cfg-ciclos"><div class="th2"><strong>🗃️ Ciclos da Renovação</strong></div><div style="padding:18px">
+  <div style="font-size:12px;color:var(--ct);margin-bottom:10px">Arquivar tira o ciclo da lista de ciclos, dos follow-ups e da base carregada (a Renovação fica mais leve). Nada é apagado: a aba vira <b>Arquivo_Alunos_ciclo</b> na planilha e os acionamentos continuam no histórico da ficha de cada aluno que aparecer em outro ciclo. Dá para reativar quando quiser.</div>
+  <div id="cfg-ciclos-lista" style="font-size:13px">Carregando...</div>
+</div></div>`:''}
+
+<!-- ═══ METAS POR MODALIDADE E BU ═══════════════════════════════ -->""")
+s=troca(s,"""function rConfig() {""","""function desenharCiclosCfg(info) {
+  var box = document.getElementById('cfg-ciclos-lista');
+  if(!box) return;
+  if(!info || !info.ok) { box.innerHTML = '<span style="color:var(--vm)">Não foi possível consultar os ciclos.</span>'; return; }
+  var ativos = Object.keys(info.ativos || {}).sort();
+  var linha = function(c, total, arquivado) {
+    return '<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--cbr)">'
+      + '<span style="min-width:150px"><b>' + escEv(c) + '</b> · ' + tipoCiclo(c) + (c === S.periodo ? ' <span class="badge baz" style="font-size:10px">em uso</span>' : '') + '</span>'
+      + '<span style="min-width:110px;color:var(--ct)">' + Number(total || 0).toLocaleString('pt-BR') + ' alunos</span>'
+      + (arquivado
+        ? '<span class="badge bla" style="font-size:10px">arquivado</span><button class="btn bs bpq" onclick="alterarArquivoCiclo(\\'' + c + '\\', false)">Reativar</button>'
+        : '<button class="btn bs bpq" onclick="alterarArquivoCiclo(\\'' + c + '\\', true)">🗃️ Arquivar</button>')
+      + '</div>';
+  };
+  box.innerHTML = (ativos.length ? ativos.map(function(c){ return linha(c, info.ativos[c], false); }).join('') : '<div style="color:var(--ct)">Nenhum ciclo ativo.</div>')
+    + ((info.arquivados || []).length ? '<div style="margin-top:12px;font-weight:700;font-size:12px;color:var(--ct)">ARQUIVADOS</div>' + info.arquivados.map(function(a){ return linha(a.ciclo, a.total, true); }).join('') : '');
+}
+function carregarCiclosCfg() {
+  if(!localStorage.getItem('gasUrl') || !document.getElementById('cfg-ciclos-lista')) return;
+  gasPost('ciclos_info', {}).then(desenharCiclosCfg).catch(function(){ desenharCiclosCfg(null); });
+}
+function alterarArquivoCiclo(c, arquivar) {
+  var msg = arquivar
+    ? 'Arquivar o ciclo ' + c + '?\\n\\nEle sai da lista de ciclos, dos follow-ups e da base carregada. Nada é apagado: os acionamentos continuam na ficha dos alunos e dá para reativar depois.'
+    : 'Reativar o ciclo ' + c + '? Ele volta para a lista de ciclos e a base é carregada de novo.';
+  if(!confirm(msg)) return;
+  var box = document.getElementById('cfg-ciclos-lista'); if(box) box.style.opacity = '.5';
+  gasPost(arquivar ? 'arquivar_ciclo' : 'reativar_ciclo', { ciclo: c }).then(function(d) {
+    if(box) box.style.opacity = '';
+    if(!d || !d.ok) { mostrarToast('⚠️ ' + ((d && d.erro) || 'Não foi possível alterar o ciclo.')); return; }
+    aplicarArquivados((d.arquivados || []).map(function(a){ return a.ciclo; }));
+    desenharCiclosCfg(d);
+    mostrarToast(arquivar ? '🗃️ Ciclo ' + c + ' arquivado.' : 'Ciclo ' + c + ' reativado. A base volta na próxima sincronização.');
+    if(!arquivar) { try { if(window.iniciarSincronizacao) window.iniciarSincronizacao(); } catch(e) {} }
+  }).catch(function(e) { if(box) box.style.opacity = ''; mostrarToast('⚠️ Sem conexão: o ciclo não foi alterado.'); });
+}
+function rConfig() {""")
+
+s=troca(s,"""  if(t !== 'followup') window._fuSoBvn = false;""","""  if(t !== 'followup') window._fuSoBvn = false;
+  if(t === 'config') setTimeout(carregarCiclosCfg, 0);""")
+
 # 7. service worker é o da Jornada
 s=troca(s,"// ═══ PWA — registrar o Service Worker (permite instalar como app) ═══\nif('serviceWorker' in navigator) {","// ═══ PWA: o service worker é o da Jornada (tela base) ═══\nif(false) {")
 os.makedirs(os.path.join(RAIZ,'app/modulos/renovacao'),exist_ok=True)

@@ -218,6 +218,9 @@ function Renovacao_() {
         importar_alunos:       () => importarAlunos(d.alunos, d.ciclo),
         atualizar_status:      () => atualizarStatus(d.alunoId, d.status, d.ciclo),
         concluir_followup:     () => concluirFollowUp(d.followupId),
+        ciclos_info:           () => infoCiclos_(),
+        arquivar_ciclo:        () => arquivarCiclo(d.ciclo, sess && sess.nome),
+        reativar_ciclo:        () => reativarCiclo(d.ciclo, sess && sess.nome),
         novos_listar:          () => bvnListarRenovacao_(),
         novos_concluir:        () => bvnConcluir_(d.id, sess && sess.nome),
         salvar_atendentes:     () => salvarAtendentes(d.atendentes),
@@ -307,6 +310,56 @@ function Renovacao_() {
         .filter(o => /^Alunos_\d{4}\.\d$/.test(o.nome))
         .map(o => ({ ciclo: o.nome.substring(7), aba: o.aba }))
         .sort((a, b) => a.ciclo < b.ciclo ? -1 : 1);
+    }
+
+    function nomeArquivoCiclo(ciclo) { return 'Arquivo_Alunos_' + ciclo; }
+    function ciclosArquivados_() {
+      try { const a = JSON.parse(getConfig()['ciclos_arquivados'] || '[]'); return Array.isArray(a) ? a.map(normCiclo).filter(String) : []; } catch (e) { return []; }
+    }
+    function infoCiclos_() {
+      const ss = getSpreadsheet();
+      const ativos = totaisPorCiclo(ss);
+      const arquivados = ciclosArquivados_().map(c => {
+        const sh = ss.getSheetByName(nomeArquivoCiclo(c));
+        return { ciclo: c, total: sh ? Math.max(0, sh.getLastRow() - 1) : 0 };
+      });
+      return { ok: true, ativos, arquivados };
+    }
+    function arquivarCiclo(ciclo, quem) {
+      ciclo = normCiclo(ciclo || '');
+      if (!/^\d{4}\.\d$/.test(ciclo)) return { ok: false, erro: 'Ciclo inválido: "' + ciclo + '"' };
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(30000)) return { ok: false, erro: 'Outra gravação em andamento. Tente de novo em instantes.' };
+      try {
+        const ss = getSpreadsheet();
+        const aba = ss.getSheetByName(nomeAbaCiclo(ciclo));
+        if (aba) {
+          if (ss.getSheetByName(nomeArquivoCiclo(ciclo))) return { ok: false, erro: 'Já existe um arquivo do ciclo ' + ciclo + ' na planilha. Confira as abas antes de arquivar de novo.' };
+          aba.setName(nomeArquivoCiclo(ciclo));
+        }
+        const lista = ciclosArquivados_();
+        if (lista.indexOf(ciclo) < 0) lista.push(ciclo);
+        lista.sort();
+        salvarConfigKey('ciclos_arquivados', JSON.stringify(lista));
+        log('CICLO ARQUIVADO', 'Ciclo ' + ciclo + ' arquivado (aba ' + nomeArquivoCiclo(ciclo) + ')', quem || '');
+        return infoCiclos_();
+      } finally { lock.releaseLock(); }
+    }
+    function reativarCiclo(ciclo, quem) {
+      ciclo = normCiclo(ciclo || '');
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(30000)) return { ok: false, erro: 'Outra gravação em andamento. Tente de novo em instantes.' };
+      try {
+        const ss = getSpreadsheet();
+        const arq = ss.getSheetByName(nomeArquivoCiclo(ciclo));
+        if (arq) {
+          if (ss.getSheetByName(nomeAbaCiclo(ciclo))) return { ok: false, erro: 'O ciclo ' + ciclo + ' já tem uma base ativa. Confira as abas da planilha.' };
+          arq.setName(nomeAbaCiclo(ciclo));
+        }
+        salvarConfigKey('ciclos_arquivados', JSON.stringify(ciclosArquivados_().filter(c => c !== ciclo)));
+        log('CICLO REATIVADO', 'Ciclo ' + ciclo + ' reativado', quem || '');
+        return infoCiclos_();
+      } finally { lock.releaseLock(); }
     }
 
     function totaisPorCiclo(ss) {
@@ -506,6 +559,7 @@ function Renovacao_() {
       if (!alunos || !alunos.length) return { ok: false, erro: 'Nenhum aluno recebido.' };
       ciclo = normCiclo(ciclo || (alunos[0] && alunos[0].ciclo) || '');
       if (!/^\d{4}\.\d$/.test(ciclo)) return { ok: false, erro: 'Ciclo inválido ou ausente: "' + ciclo + '"' };
+      if (ciclosArquivados_().indexOf(ciclo) >= 0) return { ok: false, erro: 'O ciclo ' + ciclo + ' está arquivado. Reative em Configurações da Renovação antes de importar.' };
 
       // Duas bases enviadas juntas (ÍMPAR e PAR): a segunda espera a primeira terminar
       const lock = LockService.getScriptLock();
@@ -1624,7 +1678,7 @@ function Renovacao_() {
     const ACOES_PUBLICAS = ['ping', 'login'];
     // Só administrador
     const ACOES_ADMIN = ['salvar_atendentes', 'usuarios_listar', 'usuario_salvar', 'usuario_resetar_senha', 'usuario_remover',
-      'remover_config', 'remover_duplicatas', 'salvar_smtp', 'testar_email', 'enviar_relatorio_diario'];
+      'remover_config', 'remover_duplicatas', 'salvar_smtp', 'testar_email', 'enviar_relatorio_diario', 'arquivar_ciclo', 'reativar_ciclo'];
     // Administrador e coordenador
     const ACOES_GESTAO = ['importar_alunos', 'importar_drive', 'importar_drive_single', 'exportar_csv'];
 
@@ -1983,7 +2037,7 @@ function Renovacao_() {
   return Renovacao_.ns;
 }
 
-const ACOES_RENOVACAO = ['ping', 'login', 'logout', 'sessao', 'trocar_senha', 'usuarios_listar', 'usuario_salvar', 'usuario_resetar_senha', 'usuario_remover', 'sync', 'carregar_alunos', 'listar_alunos', 'listar_acionamentos', 'listar_envios', 'listar_ciclos', 'dashboard', 'dashboard_periodos', 'velocidade', 'ranking_colab', 'followups_hoje', 'alunos_sem_acionamento', 'config', 'exportar_csv', 'salvar_acionamento', 'salvar_aluno', 'importar_alunos', 'atualizar_status', 'concluir_followup', 'salvar_atendentes', 'carregar_atendentes', 'registrar_envio', 'enviar_email', 'enviar_sms', 'salvar_smtp', 'testar_email', 'importar_drive', 'importar_drive_single', 'salvar_config', 'remover_config', 'remover_config_prefixo', 'remover_duplicatas', 'registrar_acesso', 'bv_marcar', 'enviar_relatorio_diario', 'novos_listar', 'novos_concluir'];
+const ACOES_RENOVACAO = ['ping', 'login', 'logout', 'sessao', 'trocar_senha', 'usuarios_listar', 'usuario_salvar', 'usuario_resetar_senha', 'usuario_remover', 'sync', 'carregar_alunos', 'listar_alunos', 'listar_acionamentos', 'listar_envios', 'listar_ciclos', 'dashboard', 'dashboard_periodos', 'velocidade', 'ranking_colab', 'followups_hoje', 'alunos_sem_acionamento', 'config', 'exportar_csv', 'salvar_acionamento', 'salvar_aluno', 'importar_alunos', 'atualizar_status', 'concluir_followup', 'salvar_atendentes', 'carregar_atendentes', 'registrar_envio', 'enviar_email', 'enviar_sms', 'salvar_smtp', 'testar_email', 'importar_drive', 'importar_drive_single', 'salvar_config', 'remover_config', 'remover_config_prefixo', 'remover_duplicatas', 'registrar_acesso', 'bv_marcar', 'enviar_relatorio_diario', 'novos_listar', 'novos_concluir', 'ciclos_info', 'arquivar_ciclo', 'reativar_ciclo'];
 const ACOES_RENOVACAO_NO_NUCLEO = ['login', 'logout', 'sessao', 'trocar_senha', 'usuarios_listar', 'usuario_salvar', 'usuario_resetar_senha', 'usuario_remover'];
 
 function Modulo_renovacao() {

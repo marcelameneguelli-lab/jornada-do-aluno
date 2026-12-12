@@ -231,6 +231,7 @@
   async function telaBases(area) {
     area.innerHTML = `
       <div class="cabecalho-tela"><h1>🗂️ Central de Bases</h1><p>Todas as bases são importadas aqui. Depois de importada, a base fica disponível para os sistemas que a usam, sem nova importação.</p></div>
+      <div id="ultima-base" hidden></div>
       <div class="grade-sistemas" id="cards-bases"><div class="carregando">Consultando as bases...</div></div>`;
     let r;
     try { r = await Api.chamar('nucleo.bases_resumo'); } catch (e) { if (!e.auth) aviso(e.message, 'erro'); return; }
@@ -243,14 +244,44 @@
       : `<small class="sem-acesso">Sistema não liberado para o seu usuário</small>`;
     const ciclos = r.renovacao ? Object.keys(r.renovacao.ciclos).sort() : [];
     const nomesEng = { impar: 'Ímpar', par: 'Par', ct: 'Técnico' };
-    let h = card('🔄', 'Renovação', ciclos.length ? ciclos.map(c => `Ciclo ${esc(c)}: <b>${n(r.renovacao.ciclos[c])}</b> alunos`).join('<br>') : 'Nenhum ciclo importado', 'Renovação', btn('renovacao', '', 'Importar base da Renovação'));
+    // quem importou: registrado a partir da 1.12.0 (importações antigas mostram só a data, quando há)
+    const imp = r.importacoes || {};
+    const quem = (k, tsAlt) => {
+      const i = imp[k];
+      if (i && i.ts) return `Última importação: ${fmtData(i.ts)} por <b>${esc(i.quem || 'não identificado')}</b>`;
+      return tsAlt ? `Última importação: ${fmtData(tsAlt)} (quem importou não foi registrado)` : '';
+    };
+    const nomeBase = (k) => {
+      const [sis, sub] = k.split(':');
+      if (sis === 'renovacao') return 'Renovação, ciclo ' + sub;
+      if (sis === 'engajamento') return 'Base líquida ' + (nomesEng[sub] || sub);
+      return { formandos: 'Formandos', estagio: 'Estágio (relatório do BI)', nps: 'NPS (Medallia)' }[sis] || k;
+    };
+    const arquivados = r.renovacaoArquivados || [];
+    let h = card('🔄', 'Renovação',
+      (ciclos.length ? ciclos.map(c => {
+        const i = imp['renovacao:' + c];
+        return `Ciclo ${esc(c)}: <b>${n(r.renovacao.ciclos[c])}</b> alunos` + (i && i.ts ? `<br><small>importado em ${fmtData(i.ts)} por <b>${esc(i.quem || 'não identificado')}</b></small>` : '');
+      }).join('<br>') : 'Nenhum ciclo importado')
+      + (arquivados.length ? `<br><small class="arquivados">🗃️ Arquivados (fora da Renovação, histórico preservado): ${arquivados.map(a => esc(a.ciclo) + ' (' + n(a.total) + ')').join(', ')}</small>` : ''),
+      'Renovação', btn('renovacao', '', 'Importar base da Renovação'));
     ['impar', 'par', 'ct'].forEach(b => {
       const e = (r.engajamento || {})[b] || {};
-      h += card('🤝', 'Base líquida ' + nomesEng[b], `<b>${n(e.total)}</b> alunos<br>Última importação: ${fmtData(e.ts)}`, 'Engajamento, Provas, Cobrança e Financiamentos (e nome e contatos do Estágio)', btn('engajamento', 'base=' + b, 'Importar base ' + nomesEng[b]));
+      h += card('🤝', 'Base líquida ' + nomesEng[b], `<b>${n(e.total)}</b> alunos<br>${quem('engajamento:' + b, e.ts) || 'Última importação: nunca importada'}`, 'Engajamento, Provas, Cobrança e Financiamentos (e nome e contatos do Estágio)', btn('engajamento', 'base=' + b, 'Importar base ' + nomesEng[b]));
     });
-    h += card('🎓', 'Formandos', r.formandos ? `<b>${n(r.formandos.total)}</b> alunos no painel` : 'Sem informação', 'Formandos (alunos, formados e ENADE)', btn('formandos', '', 'Importar no Formandos'));
-    h += card('💼', 'Estágio (relatório do BI)', r.estagio && r.estagio.total ? `<b>${n(r.estagio.total)}</b> alunos em ${n(r.estagio.disciplinas)} disciplinas de estágio<br>Última importação: ${fmtData(r.estagio.ultima)}` : 'Nenhum relatório importado', 'Estágio', btn('estagio', '', 'Importar relatório do BI'));
-    h += card('⭐', 'NPS (Medallia)', r.nps && r.nps.total ? `<b>${n(r.nps.total)}</b> respostas<br>Respostas até ${esc((r.nps.ate || '').split('-').reverse().join('/'))}<br>Última importação: ${fmtData(r.nps.ultima)}` : 'Nenhuma resposta importada', 'NPS', btn('nps', '', 'Importar respostas do Medallia'));
+    h += card('🎓', 'Formandos', (r.formandos ? `<b>${n(r.formandos.total)}</b> alunos no painel` : 'Sem informação') + (quem('formandos') ? '<br>' + quem('formandos') : ''), 'Formandos (alunos, formados e ENADE)', btn('formandos', '', 'Importar no Formandos'));
+    const estQuem = imp.estagio ? quem('estagio') : (r.estagio && r.estagio.ultima ? `Última importação: ${fmtData(r.estagio.ultima)}${r.estagio.quem ? ` por <b>${esc(r.estagio.quem)}</b>` : ''}` : '');
+    h += card('💼', 'Estágio (relatório do BI)', r.estagio && r.estagio.total ? `<b>${n(r.estagio.total)}</b> alunos em ${n(r.estagio.disciplinas)} disciplinas de estágio<br>${estQuem}` : 'Nenhum relatório importado', 'Estágio', btn('estagio', '', 'Importar relatório do BI'));
+    h += card('⭐', 'NPS (Medallia)', r.nps && r.nps.total ? `<b>${n(r.nps.total)}</b> respostas<br>Respostas até ${esc((r.nps.ate || '').split('-').reverse().join('/'))}<br>${quem('nps', r.nps.ultima)}` : 'Nenhuma resposta importada', 'NPS', btn('nps', '', 'Importar respostas do Medallia'));
+    // destaque: a base importada mais recentemente
+    const ult = Object.keys(imp).filter(k => imp[k] && imp[k].ts).sort((a, b) => imp[b].ts - imp[a].ts)[0];
+    if (ult) {
+      const i = imp[ult], u = $('#ultima-base');
+      u.className = 'ultima-base';
+      u.innerHTML = `<span class="ub-ic">🕘</span><div><b>Última base importada:</b> ${esc(nomeBase(ult))}${i.total ? ` · ${n(i.total)} registros` : ''}<br>
+        <span class="ub-desc">em ${fmtData(i.ts)} por <b>${esc(i.quem || 'não identificado')}</b></span></div>`;
+      u.hidden = false;
+    }
     if (eu().admin) h += card('🗃️', 'Trazer tudo do EngajaVR atual', 'Acionamentos, follow-ups, calendário, tarefas, tutoriais, atendentes, estágio e evasão do EngajaVR em uso. Só lê o EngajaVR, nada é alterado lá. Pode repetir: não duplica.', 'Engajamento, Provas, Estágio, Financeiro, Financiamentos e ferramentas da equipe',
       '<input id="url-engajavr" placeholder="Endereço /exec do Apps Script do EngajaVR" style="margin-top:10px;font-size:12px"><button class="btn mini primario" id="btn-hist-engajavr" style="margin-top:6px">Trazer tudo</button><div id="res-hist-engajavr" class="dica"></div>');
     $('#cards-bases').innerHTML = h + (r.erros && r.erros.length ? `<p class="erro">Não foi possível ler: ${esc(r.erros.join(' | '))}</p>` : '');

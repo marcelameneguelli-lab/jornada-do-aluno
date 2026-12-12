@@ -9,6 +9,40 @@
 
 /* ── Central de Bases ── */
 
+/* ── Quem importou cada base (Central de Bases) ──
+ * Guardado numa propriedade do script: { chave: { ts, quem, email, total } }.
+ * chave: renovacao:<ciclo>, engajamento:<base>, formandos, estagio, nps. */
+function importacoesBases_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('importacoes_bases') || '{}') || {}; } catch (e) { return {}; }
+}
+function chaveImportacao_(acao, d, r) {
+  if (/^renovacao\.importar_(alunos|drive|drive_single)$/.test(acao)) {
+    const c = String(r.ciclo || d.ciclo || '').trim();
+    return c ? 'renovacao:' + c : '';
+  }
+  if (acao === 'engajamento.salvarBase') {
+    const ultima = Number(d.total || 1) <= 1 || Number(d.parte) === Number(d.total) - 1;
+    return ultima && r.ts !== undefined ? 'engajamento:' + (d.base || 'impar') : '';
+  }
+  if (acao === 'engajamento.publicarBase' || acao === 'engajamento.importarCSVSharePoint') return 'engajamento:' + (d.base || 'impar');
+  if (acao === 'formandos.ops') return d.importacao === true ? 'formandos' : '';
+  if (acao === 'nps.importar') return 'nps';
+  if (acao === 'estagio.importar') return 'estagio';
+  return '';
+}
+function registrarImportacao_(acao, d, r, eu) {
+  const k = chaveImportacao_(acao, d || {}, r || {});
+  if (!k) return;
+  const lock = bloqueio_(10000);
+  try {
+    const todas = importacoesBases_();
+    let total = Number(r.importados || r.total || r.inseridos || 0) || 0;
+    if (!total && Array.isArray(d.dados) && Number(d.total || 1) <= 1) total = d.dados.length;
+    todas[k] = { ts: Date.now(), quem: eu.nome || eu.email || '', email: eu.email || '', total: total };
+    PropertiesService.getScriptProperties().setProperty('importacoes_bases', JSON.stringify(todas));
+  } finally { lock.releaseLock(); }
+}
+
 function basesResumo_() {
   const r = { ok: true, renovacao: null, engajamento: {}, formandos: null, erros: [] };
   try {
@@ -47,6 +81,11 @@ function basesResumo_() {
       ate: datas.map(l => l[0] instanceof Date ? Utilities.formatDate(l[0], Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(l[0] || '').slice(0, 10))
         .filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).reduce((m, d) => (d > m ? d : m), '') };
   } catch (e) { r.erros.push('NPS: ' + e.message); }
+  r.importacoes = importacoesBases_();
+  try {
+    const rc = Renovacao_().processarAcao('ciclos_info', { __sess: { nome: 'Jornada', perfil: 'admin' } });
+    if (rc && rc.ok) r.renovacaoArquivados = rc.arquivados || [];
+  } catch (e) { /* sem ciclos arquivados */ }
   return r;
 }
 

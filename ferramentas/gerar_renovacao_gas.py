@@ -202,5 +202,72 @@ _tr("""        concluir_followup:     () => concluirFollowUp(d.followupId),""", 
         novos_listar:          () => bvnListarRenovacao_(),
         novos_concluir:        () => bvnConcluir_(d.id, sess && sess.nome),""")
 _tr("""'bv_marcar', 'enviar_relatorio_diario']""", """'bv_marcar', 'enviar_relatorio_diario', 'novos_listar', 'novos_concluir']""")
+
+# ── Jornada 1.12.0: ciclos arquivados ──
+# A aba "Alunos_<ciclo>" vira "Arquivo_Alunos_<ciclo>": some da lista de ciclos e da base carregada,
+# nada é apagado, e os acionamentos (aba Acionamentos, com o ciclo de cada um) continuam no histórico do aluno.
+_tr("""    function totaisPorCiclo(ss) {""", """    function nomeArquivoCiclo(ciclo) { return 'Arquivo_Alunos_' + ciclo; }
+    function ciclosArquivados_() {
+      try { const a = JSON.parse(getConfig()['ciclos_arquivados'] || '[]'); return Array.isArray(a) ? a.map(normCiclo).filter(String) : []; } catch (e) { return []; }
+    }
+    function infoCiclos_() {
+      const ss = getSpreadsheet();
+      const ativos = totaisPorCiclo(ss);
+      const arquivados = ciclosArquivados_().map(c => {
+        const sh = ss.getSheetByName(nomeArquivoCiclo(c));
+        return { ciclo: c, total: sh ? Math.max(0, sh.getLastRow() - 1) : 0 };
+      });
+      return { ok: true, ativos, arquivados };
+    }
+    function arquivarCiclo(ciclo, quem) {
+      ciclo = normCiclo(ciclo || '');
+      if (!/^\\d{4}\\.\\d$/.test(ciclo)) return { ok: false, erro: 'Ciclo inválido: "' + ciclo + '"' };
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(30000)) return { ok: false, erro: 'Outra gravação em andamento. Tente de novo em instantes.' };
+      try {
+        const ss = getSpreadsheet();
+        const aba = ss.getSheetByName(nomeAbaCiclo(ciclo));
+        if (aba) {
+          if (ss.getSheetByName(nomeArquivoCiclo(ciclo))) return { ok: false, erro: 'Já existe um arquivo do ciclo ' + ciclo + ' na planilha. Confira as abas antes de arquivar de novo.' };
+          aba.setName(nomeArquivoCiclo(ciclo));
+        }
+        const lista = ciclosArquivados_();
+        if (lista.indexOf(ciclo) < 0) lista.push(ciclo);
+        lista.sort();
+        salvarConfigKey('ciclos_arquivados', JSON.stringify(lista));
+        log('CICLO ARQUIVADO', 'Ciclo ' + ciclo + ' arquivado (aba ' + nomeArquivoCiclo(ciclo) + ')', quem || '');
+        return infoCiclos_();
+      } finally { lock.releaseLock(); }
+    }
+    function reativarCiclo(ciclo, quem) {
+      ciclo = normCiclo(ciclo || '');
+      const lock = LockService.getScriptLock();
+      if (!lock.tryLock(30000)) return { ok: false, erro: 'Outra gravação em andamento. Tente de novo em instantes.' };
+      try {
+        const ss = getSpreadsheet();
+        const arq = ss.getSheetByName(nomeArquivoCiclo(ciclo));
+        if (arq) {
+          if (ss.getSheetByName(nomeAbaCiclo(ciclo))) return { ok: false, erro: 'O ciclo ' + ciclo + ' já tem uma base ativa. Confira as abas da planilha.' };
+          arq.setName(nomeAbaCiclo(ciclo));
+        }
+        salvarConfigKey('ciclos_arquivados', JSON.stringify(ciclosArquivados_().filter(c => c !== ciclo)));
+        log('CICLO REATIVADO', 'Ciclo ' + ciclo + ' reativado', quem || '');
+        return infoCiclos_();
+      } finally { lock.releaseLock(); }
+    }
+
+    function totaisPorCiclo(ss) {""")
+_tr("""        concluir_followup:     () => concluirFollowUp(d.followupId),""", """        concluir_followup:     () => concluirFollowUp(d.followupId),
+        ciclos_info:           () => infoCiclos_(),
+        arquivar_ciclo:        () => arquivarCiclo(d.ciclo, sess && sess.nome),
+        reativar_ciclo:        () => reativarCiclo(d.ciclo, sess && sess.nome),""")
+_tr("""      if (!/^\\d{4}\\.\\d$/.test(ciclo)) return { ok: false, erro: 'Ciclo inválido ou ausente: "' + ciclo + '"' };
+
+      // Duas bases enviadas juntas""", """      if (!/^\\d{4}\\.\\d$/.test(ciclo)) return { ok: false, erro: 'Ciclo inválido ou ausente: "' + ciclo + '"' };
+      if (ciclosArquivados_().indexOf(ciclo) >= 0) return { ok: false, erro: 'O ciclo ' + ciclo + ' está arquivado. Reative em Configurações da Renovação antes de importar.' };
+
+      // Duas bases enviadas juntas""")
+_tr("""      'remover_config', 'remover_duplicatas', 'salvar_smtp', 'testar_email', 'enviar_relatorio_diario'];""", """      'remover_config', 'remover_duplicatas', 'salvar_smtp', 'testar_email', 'enviar_relatorio_diario', 'arquivar_ciclo', 'reativar_ciclo'];""")
+_tr("""'novos_listar', 'novos_concluir']""", """'novos_listar', 'novos_concluir', 'ciclos_info', 'arquivar_ciclo', 'reativar_ciclo']""")
 open(os.path.join(RAIZ,'gas/11_Renovacao.gs'),'w',encoding='utf8').write(out)
 print('ok', n,'usos de propriedades isolados;', len(acoes),'ações')

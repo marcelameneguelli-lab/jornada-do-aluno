@@ -164,3 +164,9 @@ body.com-sistema #lateral:not(:hover) #menu a span { font-size: 18px; }
 .aviso-novos .an-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .aviso-novos .an-links a { background: var(--azul-claro); color: var(--azul); text-decoration: none; padding: 5px 12px; border-radius: 16px; font-size: 13px; }
 .aviso-novos .an-links a:hover { background: var(--azul); color: #fff; }
+
+/* Central de Bases: última base importada e quem importou */
+.ultima-base { display: flex; gap: 12px; align-items: flex-start; background: #fff; border: 1px solid var(--borda); border-left: 4px solid var(--azul); border-radius: var(--raio); padding: 12px 16px; margin-bottom: 16px; }
+.ultima-base .ub-ic { font-size: 22px; line-height: 1; }
+.ultima-base .ub-desc { color: var(--texto-2); font-size: 13px; }
+.card-sistema .arquivados { color: var(--texto-2); }
