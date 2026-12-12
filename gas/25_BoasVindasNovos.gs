@@ -4,9 +4,10 @@
  * A cada importação da base da Renovação ou do Engajamento, quem não estava na última base
  * importada ganha um follow-up de boas-vindas para a equipe toda, agendado para o dia da importação.
  *
- * Última base importada: a importação anterior da MESMA base (mesmo ciclo na Renovação, mesmo
- * semestre no Engajamento). Se for a primeira importação dela, vale a última base importada do
- * sistema (outro ciclo / outro semestre). Sem nenhuma base anterior, ninguém é marcado como novo.
+ * Base anterior: a importação anterior da MESMA base (mesmo ciclo na Renovação, mesmo semestre no
+ * Engajamento). Ciclo novo da Renovação compara com o ciclo anterior do mesmo tipo (ímpar com ímpar,
+ * par com par, mesmo arquivado). Engajamento sem base anterior: a última base importada do sistema.
+ * Sem base anterior, ninguém é marcado como novo.
  *
  * Onde ficam:
  *   Renovação    aba "Boas-vindas Novos" da planilha Central (os acionamentos da Renovação não mudam)
@@ -135,24 +136,29 @@ function bvnConcluirAlunoRenovacao_(alunoId, quem) {
 
 /**
  * Chamado pela importação da Renovação, antes de apagar a aba do ciclo.
- * Devolve os IDs da última base importada: a do mesmo ciclo ou, se ainda não havia, a do último ciclo importado.
+ * Devolve os IDs da base anterior:
+ *   1. a importação anterior do MESMO ciclo (base atualizada);
+ *   2. se o ciclo é novo, o ciclo anterior do MESMO TIPO (ímpar .1/.3 com ímpar, par .2/.4 com par),
+ *      mesmo arquivado: 2027.1 compara com 2026.3, não com o 2026.4 que tem outros alunos.
+ * Sem ciclo anterior do mesmo tipo, ninguém é marcado como novo.
  */
-function bvnIdsAntesRenovacao_(ss, aba, ciclo, nomeAba) {
+function bvnIdsAntesRenovacao_(ss, aba, ciclo) {
   const ler = (sh) => {
     const n = sh ? sh.getLastRow() - 1 : 0;
     return n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(r => String(r[0]).trim()).filter(String) : [];
   };
-  let ids = ler(aba);
+  const ids = ler(aba);
   if (ids.length) return ids;
-  let outro = bvnUltimaBase_('renovacao');
-  if (!outro) {
-    // antes desta versão não se guardava a última importação: usa o ciclo mais recente que já tem base
-    const ciclos = ss.getSheets().map(s => s.getName()).filter(n => /^Alunos_\d{4}\.\d$/.test(n)).map(n => n.substring(7))
-      .filter(c => c !== ciclo).sort();
-    outro = ciclos.length ? ciclos[ciclos.length - 1] : '';
-  }
-  if (!outro || outro === ciclo) return [];
-  return ler(ss.getSheetByName(nomeAba(outro)));
+  const par = Number(String(ciclo).slice(-1)) % 2;
+  let melhor = null;
+  ss.getSheets().forEach(sh => {
+    const m = /^(?:Arquivo_)?Alunos_(\d{4}\.\d)$/.exec(sh.getName());
+    if (!m) return;
+    const c = m[1];
+    if (c >= ciclo || Number(c.slice(-1)) % 2 !== par) return;
+    if (!melhor || c > melhor.c || (c === melhor.c && sh.getName().indexOf('Arquivo_') < 0)) melhor = { c, sh };
+  });
+  return melhor ? ler(melhor.sh) : [];
 }
 
 /** Chamado pela importação da Renovação depois de gravar a base. Devolve quantos follow-ups foram criados. */

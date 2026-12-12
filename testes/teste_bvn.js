@@ -23,9 +23,15 @@ t('Renovação: reimportar o mesmo ciclo marca só quem entrou', ()=>{
   assert.equal(it[0].ciclo,'2026.4'); assert.equal(it[0].nome.indexOf('Aluno'),0);
   assert(/^\d{4}-\d{2}-\d{2}$/.test(it[0].data)); });
 t('Renovação: importar de novo não duplica follow-up em aberto', ()=>{ imp([1,2,3],'2026.4'); const r=imp([1,2,3,4,5],'2026.4'); assert.equal(r.novos,0); assert.equal(listar().length,2); });
-t('Renovação: ciclo novo compara com a última base importada (outro ciclo)', ()=>{
-  const r=imp([1,2,3,4,5,6],'2027.1'); assert.equal(r.novos,1);
-  assert(listar().some(i=>i.alunoId==='A6' && i.ciclo==='2027.1')); });
+t('Renovação: primeiro ciclo ímpar não compara com o par (nenhum anterior do mesmo tipo)', ()=>{
+  const r=imp([11,12,13,14],'2026.3'); assert.equal(r.novos,0); assert(!listar().some(i=>i.ciclo==='2026.3')); });
+t('Renovação: ciclo novo compara com o anterior do mesmo tipo, mesmo arquivado (2027.1 com 2026.3, não com 2026.4)', ()=>{
+  imp([1,2,3,4,5],'2026.4'); // última importação é a do ciclo par
+  assert(post({acao:'renovacao.arquivar_ciclo',token:tM,ciclo:'2026.3'}).ok);
+  const r=imp([11,12,13,14,6],'2027.1'); assert.equal(r.novos,1);
+  assert(listar().some(i=>i.alunoId==='A6' && i.ciclo==='2027.1')); assert(!listar().some(i=>i.alunoId==='A11')); });
+t('Renovação: ciclo par novo compara com o par anterior (2027.2 com 2026.4)', ()=>{
+  const r=imp([1,2,3,4,5,15],'2027.2'); assert.equal(r.novos,1); assert(listar().some(i=>i.alunoId==='A15' && i.ciclo==='2027.2')); });
 t('Renovação: botão OK conclui e registra quem concluiu', ()=>{
   const id=listar().find(i=>i.alunoId==='A4').id;
   const r=post({acao:'renovacao.novos_concluir',token:tF,id}); assert(r.ok,JSON.stringify(r));
@@ -64,5 +70,5 @@ t('Engajamento: acionamento do aluno conclui as boas-vindas sozinho', ()=>{
 
 // ── Aviso na tela inicial ──
 t('resumo conta os pendentes de cada sistema', ()=>{
-  const r=post({acao:'nucleo.novos_resumo',token:tF}); assert(r.ok,JSON.stringify(r)); assert.equal(r.renovacao,1); assert.equal(r.engajamento,1); });
+  const r=post({acao:'nucleo.novos_resumo',token:tF}); assert(r.ok,JSON.stringify(r)); assert.equal(r.renovacao,2); assert.equal(r.engajamento,1); });
 console.log(ok+' testes de boas-vindas aos novos passaram');
