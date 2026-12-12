@@ -2388,6 +2388,7 @@ function filtrar() {
 
 function rAlunos() {
   try { sincronizarStatusAlunos(); } catch(e) {}
+  if(S.fil) { S.fil.risco = ''; S.fil.propensao = ''; }
   if(ALUNOS.length === 0) {
     document.getElementById('tela-alunos').innerHTML=`
       <div style="text-align:center;padding:60px 20px;color:var(--ct)">
@@ -2478,20 +2479,12 @@ function rAlunos() {
       ${opt(tiposInad,'tipoInad','Tipo Inad.')}
     </select>
 
-    <select title="Risco" onchange="S.fil.risco=this.value;S.pg=1;rAlunos()">
-      ${opt(riscos,'risco','Risco')}
-    </select>
-
     <select title="Faixa de Dívida" onchange="S.fil.faixaDivida=this.value;S.pg=1;rAlunos()">
       ${opt(faixasDiv,'faixaDivida','Faixa Divida')}
     </select>
 
     <select title="Faixa de Aprovação" onchange="S.fil.faixaAprov=this.value;S.pg=1;rAlunos()">
       ${opt(faixasAprov,'faixaAprov','Aprovacao')}
-    </select>
-
-    <select title="Propensão Renovação" onchange="S.fil.propensao=this.value;S.pg=1;rAlunos()">
-      ${opt(propensoes,'propensao','Propensao')}
     </select>
 
     <select title="Safra" onchange="S.fil.safra=this.value;S.pg=1;rAlunos()">
@@ -2544,8 +2537,6 @@ function rAlunos() {
           <th>Situação</th>
           <th>Condição</th>
           <th>Dívida</th>
-          <th>Risco</th>
-          <th>Propensão</th>
           <th>Safra</th>
           <th>Status</th>
           <th>Enviar</th>
@@ -2553,7 +2544,7 @@ function rAlunos() {
       </thead>
       <tbody>
         ${pag.length === 0
-          ? `<tr><td colspan="12" style="text-align:center;padding:32px;color:var(--ct)">Nenhum aluno encontrado com os filtros selecionados.</td></tr>`
+          ? `<tr><td colspan="10" style="text-align:center;padding:32px;color:var(--ct)">Nenhum aluno encontrado com os filtros selecionados.</td></tr>`
           : pag.map(a => {
             const riscoColor = a.risco==='ALTO RISCO'?'var(--vm)':a.risco==='MEDIO RISCO'?'var(--la)':'var(--vd)';
             const propColor  = a.propensao?.includes('Alto')?'var(--vd)':a.propensao?.includes('Baixo')?'var(--vm)':'var(--la)';
@@ -2574,8 +2565,6 @@ function rAlunos() {
                 <strong style="color:var(--vm)">R$ ${fmtVal(a.divTotal)}</strong><br>
                 <span class="badge" style="font-size:10px;background:var(--cb);color:var(--ct)">${a.faixaDivida}</span>
               </td>
-              <td><span style="font-weight:700;font-size:12px;color:${riscoColor}">${(a.risco||'—').replace(' RISCO','')}</span></td>
-              <td style="font-size:11px;color:${propColor}">${a.propensao||'—'}</td>
               <td style="font-size:11px">${a.safra||'—'}</td>
               <td>
                 <span class="badge ${

@@ -609,6 +609,30 @@ s=troca(s,"""  var _erroWpp = window._campoWppRenov ? window._campoWppRenov.vali
     window._salvandoAcionamento = false; return;
   }""")
 
+# 6j. (12/12/2026) Alunos: sem filtro e sem coluna de Risco e Propensão (a ficha continua mostrando)
+s=troca(s,"""    <select title="Risco" onchange="S.fil.risco=this.value;S.pg=1;rAlunos()">
+      ${opt(riscos,'risco','Risco')}
+    </select>
+
+""","")
+s=troca(s,"""    <select title="Propensão Renovação" onchange="S.fil.propensao=this.value;S.pg=1;rAlunos()">
+      ${opt(propensoes,'propensao','Propensao')}
+    </select>
+
+""","")
+s=troca(s,"""          <th>Risco</th>
+          <th>Propensão</th>
+""","")
+s=troca(s,"""              <td><span style="font-weight:700;font-size:12px;color:${riscoColor}">${(a.risco||'—').replace(' RISCO','')}</span></td>
+              <td style="font-size:11px;color:${propColor}">${a.propensao||'—'}</td>
+""","")
+s=troca(s,"""          ? `<tr><td colspan="12" style="text-align:center;padding:32px;color:var(--ct)">Nenhum aluno encontrado com os filtros selecionados.</td></tr>`""","""          ? `<tr><td colspan="10" style="text-align:center;padding:32px;color:var(--ct)">Nenhum aluno encontrado com os filtros selecionados.</td></tr>`""")
+# filtro salvo de antes não pode continuar escondido filtrando a lista
+s=troca(s,"""function rAlunos() {
+  try { sincronizarStatusAlunos(); } catch(e) {}""","""function rAlunos() {
+  try { sincronizarStatusAlunos(); } catch(e) {}
+  if(S.fil) { S.fil.risco = ''; S.fil.propensao = ''; }""")
+
 # 7. service worker é o da Jornada
 s=troca(s,"// ═══ PWA — registrar o Service Worker (permite instalar como app) ═══\nif('serviceWorker' in navigator) {","// ═══ PWA: o service worker é o da Jornada (tela base) ═══\nif(false) {")
 os.makedirs(os.path.join(RAIZ,'app/modulos/renovacao'),exist_ok=True)
