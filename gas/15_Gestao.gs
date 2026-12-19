@@ -195,6 +195,13 @@ function montarRelatorio_(dia) {
   }
   const extras = Object.keys(d.extras).filter(k => d.extras[k]);
   if (extras.length) html += `<p><b>Destaques:</b> ${extras.map(k => `${k}: ${esc(d.extras[k])}`).join(' · ')}</p>`;
+  try { // Régua de comunicação (26_Regua): WhatsApps da fila e e-mails automáticos do dia
+    const rg = reguaResumoDia_(Utilities.formatDate(new Date(ini), tz, 'yyyy-MM-dd'));
+    if (rg.wppEnviados || rg.wppPendentes || rg.emails) {
+      const pa = Object.keys(rg.porAtendente).map(k => `${esc(k)}: ${rg.porAtendente[k]}`).join(' · ');
+      html += `<p><b>Régua de comunicação:</b> ${rg.wppEnviados} WhatsApp(s) enviado(s)${pa ? ' (' + pa + ')' : ''}, ${rg.wppPendentes} ficaram sem envio, ${rg.emails} e-mail(s) automático(s).</p>`;
+    }
+  } catch (eRg) { /* régua ainda não usada */ }
   const atr = Object.keys(d.atrasados);
   if (atr.length) html += `<p><b>Follow-ups atrasados:</b> ${atr.map(k => `${k}: ${d.atrasados[k]}`).join(' · ')}</p>`;
   const quem = Object.keys(d.acessos).sort((a, b) => d.acessos[a] - d.acessos[b]);

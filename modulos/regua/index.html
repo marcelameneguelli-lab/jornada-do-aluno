@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Régua de comunicação · Jornada do Aluno</title>
+<link rel="icon" type="image/png" href="../../icones/icon-64.png">
+<link rel="stylesheet" href="../../nucleo/estilo.css?v=1.2.9">
+<style>
+  body { background: var(--fundo); }
+  [hidden] { display: none !important; }
+  .topo { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 22px; background: #fff; border-bottom: 1px solid var(--borda); position: sticky; top: 0; z-index: 5; }
+  .topo h1 { font-size: 19px; margin: 0; } .topo small { display: block; color: var(--texto-2); font-size: 12px; }
+  .abas { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+  .abas button { border: 1px solid var(--borda); background: #fff; padding: 7px 14px; border-radius: 8px; font: inherit; font-weight: 600; color: var(--texto-2); cursor: pointer; }
+  .abas button.ativo { background: var(--azul); color: #fff; border-color: var(--azul); }
+  .abas button em { font-style: normal; background: var(--verde); color: #0d2a00; border-radius: 9px; padding: 0 7px; margin-left: 5px; font-size: 12px; }
+  main { padding: 18px 22px; max-width: 1100px; }
+  .lembrete { background: #eef5fc; border: 1px solid #b9d4ef; border-radius: 8px; padding: 9px 13px; font-size: 13px; margin-bottom: 14px; color: #1d4b7a; }
+  .lembrete.alerta { background: #fff8e6; border-color: #f5d48a; color: #7a5300; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .card { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 12px 14px; border-top: 4px solid var(--cor, var(--azul)); }
+  .card b { display: block; font-size: 24px; } .card span { font-size: 12px; color: var(--texto-2); }
+  .msg { background: #fff; border: 1px solid var(--borda); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; display: grid; grid-template-columns: 1fr 230px; gap: 14px; }
+  .msg.aberta { border-color: var(--verde); box-shadow: 0 0 0 2px var(--verde) inset; }
+  .msg h3 { margin: 0; font-size: 15px; } .msg .sub { color: var(--texto-2); font-size: 12px; margin: 2px 0 8px; }
+  .msg textarea { width: 100%; min-height: 92px; border: 1px solid var(--borda); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 13.5px; resize: vertical; background: #f3fbe9; }
+  .msg .lado { display: flex; flex-direction: column; gap: 6px; }
+  .msg .lado .btn { width: 100%; }
+  .btn.wa { background: #25D366; border-color: #25D366; color: #fff; }
+  .btn.ok { background: var(--verde); border-color: var(--verde); color: #0d2a00; }
+  .tag { display: inline-block; border-radius: 10px; padding: 1px 8px; font-size: 11px; font-weight: 700; margin-left: 6px; vertical-align: middle; }
+  .tag.fu { background: #fff3bf; color: #7a5b00; } .tag.d { background: #e7f0fb; color: #1d4b7a; }
+  .linha-acoes { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .linha-acoes select, .linha-acoes input { width: auto; margin: 0; padding: 7px 10px; font-size: 13px; }
+  .tabela { background: #fff; border-radius: 10px; }
+  .tabela td small { color: var(--texto-2); }
+  .bloco { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .bloco h2 { font-size: 16px; margin: 0 0 10px; }
+  .modal-caixa.larga { max-width: 760px; }
+  textarea.campo { width: 100%; min-height: 90px; border: 1px solid var(--borda); border-radius: 8px; padding: 8px 10px; font: inherit; margin-top: 5px; }
+  .dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .previa-email { border: 1px solid var(--borda); border-radius: 8px; max-height: 320px; overflow: auto; margin-top: 8px; }
+  .bolha { background: #dcf8c6; border-radius: 10px; padding: 10px 12px; white-space: pre-wrap; font-size: 13.5px; }
+  .chave { display: flex; align-items: center; gap: 10px; font-size: 15px; } .chave input { width: auto; margin: 0; transform: scale(1.3); }
+  .inativo td { opacity: .5; }
+  @media (max-width: 800px) { main { padding: 12px 10px; } .msg { grid-template-columns: 1fr; } .dupla { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="topo">
+  <div><h1>📣 Régua de comunicação</h1><small id="sub">Mensagens da régua prontas para enviar</small></div>
+  <div class="abas" id="abas"></div>
+</div>
+<main id="area"><div class="vazio">Carregando...</div></main>
+<div id="modal" hidden><div class="modal-caixa larga" id="modal-corpo"></div></div>
+
+<script src="../../nucleo/config.js?v=1.7.0"></script>
+<script src="../../nucleo/api.js?v=1.2.3"></script>
+<script src="../../nucleo/wpp.js?v=1.0.0"></script>
+<script>window.App = (window.parent && window.parent !== window) ? window.parent.App : null;</script>
+<script>
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const aviso = (msg, tipo) => { if (window.App && window.App.aviso) return window.App.aviso(msg, tipo); alert(msg); };
+  const br = (iso) => { const p = String(iso || '').split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : (iso || ''); };
+  const hora = (ts) => ts ? new Date(Number(ts)).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  const sess = (Api.Sessao.ler() || {}); const me = sess.me || {};
+  const primeiro = (n) => { const p = String(n || '').trim().split(/\s+/)[0] || ''; return p.charAt(0).toUpperCase() + p.slice(1).toLowerCase(); };
+  const NOME_STATUS = { pendente: 'Na fila', aberto: 'Aberta', enviado: 'Enviada', respondeu: 'Respondeu', invalido: 'Número inválido', pulado: 'Pulada', cancelado: 'Cancelada', expirado: 'Expirou', aguardando: 'Aguardando envio', na_fila_pa: 'No Power Automate', erro: 'Erro' };
+  const CANAL = { wpp: 'WhatsApp', email: 'E-mail' };
+  const E = { aba: 'fila', fila: null, painel: null, disparos: null, publicos: {}, config: null, dia: '', abrirEm: localStorage.getItem('regua_abrir_em') || 'web' };
+
+  const ABAS = [
+    { id: 'fila', nome: 'Minha fila' },
+    { id: 'aguardando', nome: 'Aguardando resposta' },
+    { id: 'painel', nome: 'Painel da equipe', gestao: true },
+    { id: 'regua', nome: 'Régua', gestao: true },
+    { id: 'config', nome: 'Configuração', gestao: true },
+  ];
+  function desenharAbas() {
+    $('#abas').innerHTML = ABAS.filter((a) => !a.gestao || me.gestao).map((a) => {
+      const n = a.id === 'fila' && E.fila ? E.fila.fila.length : a.id === 'aguardando' && E.fila ? E.fila.aguardando.length : 0;
+      return `<button data-aba="${a.id}" class="${E.aba === a.id ? 'ativo' : ''}">${a.nome}${n ? `<em>${n}</em>` : ''}</button>`;
+    }).join('');
+    document.querySelectorAll('#abas button').forEach((b) => { b.onclick = () => ir(b.dataset.aba); });
+  }
+  async function ir(aba) { E.aba = aba; desenharAbas(); await carregar(); desenhar(); }
+
+  async function carregar() {
+    try {
+      if (E.aba === 'fila' || E.aba === 'aguardando') { const r = await Api.chamar('regua.fila', {}, { timeout: 180000 }); if (!r.ok) throw new Error(r.erro); E.fila = r; }
+      if (E.aba === 'painel') { const r = await Api.chamar('regua.painel', { data: E.dia }, { timeout: 120000 }); if (!r.ok) throw new Error(r.erro); E.painel = r; }
+      if (E.aba === 'regua') { const r = await Api.chamar('regua.disparos', {}); if (!r.ok) throw new Error(r.erro); E.disparos = r.disparos; E.publicos = r.publicos; }
+      if (E.aba === 'config') { const r = await Api.chamar('regua.config', {}); if (!r.ok) throw new Error(r.erro); E.config = r.config; }
+    } catch (e) { if (!e.auth) aviso(e.message || 'Não foi possível carregar.', 'erro'); }
+    desenharAbas();
+  }
+
+  function desenhar() {
+    const f = { fila: telaFila, aguardando: telaAguardando, painel: telaPainel, regua: telaRegua, config: telaConfig }[E.aba];
+    f();
+  }
+
+  /* ── Minha fila ── */
+  function linkWa(tel, texto) {
+    const t = encodeURIComponent(texto);
+    return E.abrirEm === 'app' ? `https://wa.me/${tel}?text=${t}` : `https://web.whatsapp.com/send?phone=${tel}&text=${t}`;
+  }
+  function telaFila() {
+    const F = E.fila;
+    if (!F) { $('#area').innerHTML = '<div class="vazio">Não foi possível carregar a fila.</div>'; return; }
+    $('#sub').textContent = `Hoje, ${br(F.data)} · fila dividida igualmente entre ${F.presentes.length} pessoa(s) no dia`;
+    let topo = '';
+    if (!F.ligada) topo = '<div class="lembrete alerta">A régua está desligada. A coordenação liga em Configuração quando quiser começar.</div>';
+    else if (!F.util) topo = '<div class="lembrete">Hoje não é dia útil: a régua não gera mensagens.</div>';
+    $('#area').innerHTML = `${topo}
+      <div class="cards">
+        <div class="card" style="--cor:#25D366"><b>${F.fila.length}</b><span>Na minha fila agora</span></div>
+        <div class="card" style="--cor:var(--verde)"><b>${F.enviadasHoje}</b><span>Enviei hoje</span></div>
+        <div class="card" style="--cor:#f79009"><b>${F.restamEquipe}</b><span>Restam para a equipe</span></div>
+        <div class="card" style="--cor:#868e96"><b>${F.aguardando.length}</b><span>Aguardando resposta (10 dias)</span></div>
+      </div>
+      <div class="linha-acoes">
+        <label style="margin:0;display:flex;gap:6px;align-items:center">Abrir no
+          <select id="abrir-em"><option value="web" ${E.abrirEm === 'web' ? 'selected' : ''}>WhatsApp Web</option><option value="app" ${E.abrirEm === 'app' ? 'selected' : ''}>Aplicativo do WhatsApp</option><option value="copiar" ${E.abrirEm === 'copiar' ? 'selected' : ''}>Só copiar a mensagem (Ferdium)</option></select></label>
+        <div id="wpp-padrao" style="min-width:260px"></div>
+        <button class="btn mini" id="atualizar">↻ Atualizar fila</button>
+      </div>
+      <div class="lembrete">Abra a mensagem, confira e envie pelo seu WhatsApp. Depois clique em <b>Enviei</b>. Quem não responder em 2 dias úteis volta para a fila com o follow-up, se ainda estiver pendente. Quando o aluno responder, marque em <b>Aguardando resposta</b>.</div>
+      <div id="lista">${F.fila.length ? F.fila.map(cartao).join('') : '<div class="vazio">🎉 Sua fila de hoje está zerada. Agora é com o atendimento.</div>'}</div>`;
+    $('#abrir-em').onchange = (e) => { E.abrirEm = e.target.value; try { localStorage.setItem('regua_abrir_em', E.abrirEm); } catch (x) { /* ok */ } };
+    $('#atualizar').onclick = () => ir('fila');
+    E.campoWpp = Wpp.campo($('#wpp-padrao'), { canal: () => 'WhatsApp', rotulo: 'Estou enviando pelo número', estiloLabel: 'margin:0', estiloSelect: 'margin-top:2px' });
+    document.querySelectorAll('.msg').forEach(ligarCartao);
+  }
+  function cartao(m) {
+    const texto = String(m.texto || '').replace(/\{atendente\}/g, primeiro(me.nome));
+    return `<div class="msg ${m.status === 'aberto' ? 'aberta' : ''}" data-id="${esc(m.id)}" data-tel="${esc(m.telefone)}">
+      <div><h3>${esc(m.nome)}${m.tipo === 'followup' ? '<span class="tag fu">Follow-up</span>' : ''}<span class="tag d">Disparo ${esc(m.disparo)}</span></h3>
+        <div class="sub">${esc(m.titulo)} · ${esc(m.matricula)} · +${esc(m.telefone)}</div>
+        <textarea>${esc(texto)}</textarea></div>
+      <div class="lado">
+        <button class="btn wa" data-a="abrir">💬 Abrir no WhatsApp</button>
+        <button class="btn ok" data-a="enviado" ${m.status === 'aberto' ? '' : 'hidden'}>✅ Enviei</button>
+        <button class="btn mini" data-a="invalido">Número inválido</button>
+        <button class="btn mini" data-a="pulado">Pular</button>
+      </div></div>`;
+  }
+  function ligarCartao(el) {
+    const id = el.dataset.id;
+    el.querySelectorAll('[data-a]').forEach((b) => {
+      b.onclick = async () => {
+        const a = b.dataset.a, texto = el.querySelector('textarea').value;
+        b.disabled = true;
+        try {
+          if (a === 'abrir') {
+            const r = await Api.chamar('regua.abrir', { id });
+            if (!r.ok) throw new Error(r.erro);
+            if (E.abrirEm === 'copiar') { await navigator.clipboard.writeText(texto); aviso('Mensagem copiada. Cole na conversa de +' + el.dataset.tel + '.', 'ok'); }
+            else window.open(linkWa(el.dataset.tel, texto), 'wa_regua');
+            el.classList.add('aberta'); el.querySelector('[data-a="enviado"]').hidden = false;
+          } else {
+            if (a === 'pulado' && !confirm('Pular esta mensagem? Ela não volta para a fila hoje.')) { b.disabled = false; return; }
+            const erroWpp = a === 'enviado' && E.campoWpp ? E.campoWpp.validar() : '';
+            if (erroWpp) throw new Error(erroWpp);
+            const r = await Api.chamar('regua.marcar', { id, resultado: a, numero_wpp: E.campoWpp ? E.campoWpp.valor() : '' });
+            if (!r.ok) throw new Error(r.erro);
+            E.fila.fila = E.fila.fila.filter((x) => x.id !== id);
+            if (a === 'enviado') E.fila.enviadasHoje++;
+            el.remove(); desenharAbas();
+            const prox = document.querySelector('.msg [data-a="abrir"]'); if (prox) prox.focus();
+            if (!E.fila.fila.length) ir('fila');
+          }
+        } catch (e) { if (!e.auth) aviso(e.message, 'erro'); }
+        b.disabled = false;
+      };
+    });
+  }
+
+  /* ── Aguardando resposta ── */
+  function telaAguardando() {
+    const L = (E.fila && E.fila.aguardando) || [];
+    $('#sub').textContent = 'Mensagens que você enviou nos últimos 10 dias';
+    $('#area').innerHTML = `<div class="lembrete">Marque quando o aluno responder: ele sai daqui e não recebe o follow-up automático. O atendimento em si continua no sistema de origem (Renovação, Provas...).</div>
+      ${L.length ? `<table class="tabela"><tr><th>Aluno</th><th>Disparo</th><th>Enviada</th><th></th></tr>${L.map((m) => `<tr data-id="${esc(m.id)}"><td><b>${esc(m.nome)}</b><br><small>${esc(m.matricula)} · +${esc(m.telefone)}</small></td><td>${esc(m.disparo)} · ${esc(m.titulo)}</td><td>${hora(m.enviado_em)}</td>
+        <td class="acoes"><a class="btn mini" target="_blank" rel="noopener" href="${linkWa(m.telefone, '')}">Abrir conversa</a><button class="btn mini ok" data-r>Respondeu</button></td></tr>`).join('')}</table>` : '<div class="vazio">Nada aguardando resposta.</div>'}`;
+    document.querySelectorAll('[data-r]').forEach((b) => { b.onclick = async () => {
+      const id = b.closest('tr').dataset.id; b.disabled = true;
+      try { const r = await Api.chamar('regua.respondeu', { id }); if (!r.ok) throw new Error(r.erro); E.fila.aguardando = E.fila.aguardando.filter((x) => x.id !== id); b.closest('tr').remove(); desenharAbas(); }
+      catch (e) { if (!e.auth) aviso(e.message, 'erro'); b.disabled = false; }
+    }; });
+  }
+
+  /* ── Painel ── */
+  const soma = (o, ks) => ks.reduce((t, k) => t + ((o || {})[k] || 0), 0);
+  function telaPainel() {
+    const P = E.painel;
+    if (!P) { $('#area').innerHTML = '<div class="vazio">Sem dados.</div>'; return; }
+    $('#sub').textContent = `Painel de ${br(P.data)}`;
+    const w = P.totais.wpp || {}, m = P.totais.email || {};
+    const pessoas = Object.keys(P.porAtendente).sort();
+    $('#area').innerHTML = `
+      ${!P.config.ligada ? '<div class="lembrete alerta">A régua está desligada: nenhuma fila é gerada e nenhum e-mail sai. Ligue em Configuração.</div>' : ''}
+      <div class="linha-acoes"><label style="margin:0">Dia <input type="date" id="dia" value="${esc(P.data)}"></label>
+        <button class="btn mini" id="gerar">Gerar a fila de hoje agora</button>
+        ${P.config.modo_email === 'powerautomate' ? '<button class="btn mini" id="sync">Atualizar e-mails do Power Automate</button>' : ''}
+        <span class="dica" style="margin:0">No dia: ${P.presentes.length ? esc(P.presentes.join(', ')) : 'ninguém abriu a fila ainda'}</span></div>
+      <div class="cards">
+        <div class="card" style="--cor:#25D366"><b>${soma(w, ['enviado', 'respondeu'])}</b><span>WhatsApps enviados</span></div>
+        <div class="card" style="--cor:#f79009"><b>${soma(w, ['pendente', 'aberto'])}</b><span>WhatsApps na fila</span></div>
+        <div class="card" style="--cor:var(--verde)"><b>${w.respondeu || 0}</b><span>Já responderam</span></div>
+        <div class="card" style="--cor:#868e96"><b>${soma(w, ['invalido'])}</b><span>Números inválidos</span></div>
+        <div class="card" style="--cor:var(--azul)"><b>${m.enviado || 0}</b><span>E-mails enviados</span></div>
+        <div class="card" style="--cor:#adb5bd"><b>${soma(m, ['aguardando', 'na_fila_pa'])}</b><span>E-mails aguardando</span></div>
+      </div>
+      <div class="bloco"><h2>Por disparo</h2>${P.porDisparo.length ? `<table class="tabela"><tr><th>Disparo</th><th class="num">WhatsApp na fila</th><th class="num">Enviados</th><th class="num">Inválidos / pulados</th><th class="num">E-mails</th><th class="num">Taxa de resposta (30 dias)</th></tr>
+        ${P.porDisparo.map((d) => { const rs = P.respostas[d.disparo]; return `<tr><td><b>${esc(d.disparo)}</b>${d.followup ? '<span class="tag fu">Follow-up</span>' : ''} ${esc(d.titulo)}</td><td class="num">${soma(d.wpp, ['pendente', 'aberto'])}</td><td class="num">${soma(d.wpp, ['enviado', 'respondeu'])}</td><td class="num">${soma(d.wpp, ['invalido', 'pulado'])}</td><td class="num">${soma(d.email, ['enviado'])} / ${soma(d.email, ['enviado', 'aguardando', 'na_fila_pa', 'erro'])}</td><td class="num">${rs && rs.enviados && !d.followup ? Math.round(rs.responderam / rs.enviados * 100) + '%' : ''}</td></tr>`; }).join('')}</table>` : '<div class="vazio">Nenhuma mensagem neste dia.</div>'}
+        ${P.resumo && P.resumo.disparos ? `<p class="dica">Na geração: ${P.resumo.disparos.map((d) => `disparo ${esc(d.id)} com ${d.publico} aluno(s)${d.semTel ? `, ${d.semTel} sem celular` : ''}${d.semEmail ? `, ${d.semEmail} sem e-mail` : ''}`).join(' · ')}${P.resumo.duplicados ? ` · ${P.resumo.duplicados} aluno(s) já tinham outro WhatsApp no dia` : ''}.</p>` : ''}</div>
+      <div class="bloco"><h2>Por atendente</h2>${pessoas.length ? `<table class="tabela"><tr><th>Atendente</th><th class="num">Na fila</th><th class="num">Enviados</th><th class="num">Inválidos / pulados</th></tr>
+        ${pessoas.map((p) => { const o = P.porAtendente[p]; return `<tr><td>${esc(p)}</td><td class="num">${soma(o, ['pendente', 'aberto'])}</td><td class="num">${soma(o, ['enviado', 'respondeu'])}</td><td class="num">${soma(o, ['invalido', 'pulado'])}</td></tr>`; }).join('')}</table>` : '<div class="vazio">Sem envios neste dia.</div>'}</div>
+      <div class="bloco"><h2>Próximos disparos</h2><table class="tabela"><tr><th>Data</th><th>Disparo</th><th>Canais</th></tr>
+        ${P.proximos.map((d) => `<tr class="${d.ativo ? '' : 'inativo'}"><td>${d.erro ? `<span style="color:var(--erro)">${esc(d.erro)}</span>` : br(d.data)}</td><td><b>${esc(d.id)}</b> ${esc(d.titulo)}</td><td>${d.canais.map((c) => CANAL[c]).join(' + ')}${d.ativo ? '' : ' (desligado)'}</td></tr>`).join('')}</table></div>`;
+    $('#dia').onchange = (e) => { E.dia = e.target.value; ir('painel'); };
+    $('#gerar').onclick = async () => { try { const r = await Api.chamar('regua.gerar_agora', {}, { timeout: 300000 }); if (!r.ok) throw new Error(r.erro); aviso(r.desligada ? 'A régua está desligada.' : r.naoUtil ? 'Hoje não é dia útil.' : r.ja ? 'A fila de hoje já foi gerada.' : r.geradas + ' mensagem(ns) gerada(s).', 'ok'); ir('painel'); } catch (e) { if (!e.auth) aviso(e.message, 'erro'); } };
+    if ($('#sync')) $('#sync').onclick = async () => { try { const r = await Api.chamar('regua.emails_sync', {}, { timeout: 300000 }); aviso(r.atualizados + ' e-mail(s) atualizado(s).', 'ok'); ir('painel'); } catch (e) { if (!e.auth) aviso(e.message, 'erro'); } };
+  }
+
+  /* ── Régua (disparos) ── */
+  function telaRegua() {
+    const L = (E.disparos || []).slice().sort((a, b) => String(a.data).localeCompare(String(b.data)) || a.ordem - b.ordem);
+    $('#sub').textContent = `${L.length} disparo(s) cadastrados · ${L.filter((d) => d.ativo).length} ligados`;
+    $('#area').innerHTML = `<div class="lembrete">Esta é a régua dos especialistas. Cada linha vira mensagens automaticamente no dia. Use <b>Prévia</b> para ver quantos alunos recebem e como a mensagem fica. Datas "prazo:2027.1:-7" seguem o prazo do ciclo cadastrado na Renovação.</div>
+      <div class="linha-acoes"><button class="btn primario mini" id="novo">+ Novo disparo</button></div>
+      <table class="tabela"><tr><th>#</th><th>Data</th><th>Disparo</th><th>Público</th><th>Canais</th><th></th></tr>
+      ${L.map((d) => `<tr class="${d.ativo ? '' : 'inativo'}"><td><b>${esc(d.id)}</b><br><small>${esc(d.trilha)}</small></td><td>${/^\d/.test(d.data) ? br(d.data) : esc(d.data)}</td><td>${esc(d.titulo)}</td>
+        <td><small>${esc((E.publicos[String(d.publico).split(':')[0]] || {}).rotulo || d.publico)}${String(d.publico).indexOf(':') > 0 ? ' · ' + esc(String(d.publico).split(':')[1]) : ''}</small></td>
+        <td>${d.canais.map((c) => CANAL[c]).join(' + ')}${d.ativo ? '' : '<br><small>desligado</small>'}</td>
+        <td class="acoes"><button class="btn mini" data-prev="${esc(d.id)}">Prévia</button><button class="btn mini" data-ed="${esc(d.id)}">Editar</button></td></tr>`).join('')}</table>`;
+    $('#novo').onclick = () => editar(null);
+    document.querySelectorAll('[data-ed]').forEach((b) => { b.onclick = () => editar(L.filter((d) => d.id === b.dataset.ed)[0]); });
+    document.querySelectorAll('[data-prev]').forEach((b) => { b.onclick = () => previa(b.dataset.prev); });
+  }
+  function fecharModal() { $('#modal').hidden = true; }
+  async function previa(id) {
+    $('#modal-corpo').innerHTML = '<div class="vazio">Montando o público...</div>'; $('#modal').hidden = false;
+    try {
+      const r = await Api.chamar('regua.previa', { id }, { timeout: 180000 });
+      if (!r.ok) throw new Error(r.erro);
+      const d = E.disparos.filter((x) => x.id === id)[0];
+      $('#modal-corpo').innerHTML = `<h2>Prévia do disparo ${esc(id)}</h2>
+        <p><b>Data:</b> ${r.erroData ? esc(r.erroData) : br(r.data)} · <b>Público hoje:</b> ${r.publico} aluno(s)${d.canais.indexOf('wpp') >= 0 ? ` · ${r.semTelefone} sem celular válido` : ''}${d.canais.indexOf('email') >= 0 ? ` · ${r.semEmail} sem e-mail` : ''}</p>
+        ${d.canais.indexOf('wpp') >= 0 ? `<p class="dica" style="margin-bottom:4px">WhatsApp (exemplo com ${esc(r.exemplo.nome)}):</p><div class="bolha">${esc(String(r.exemplo.wpp).replace(/\{atendente\}/g, primeiro(me.nome)))}</div>` : ''}
+        ${r.exemplo.email ? `<p class="dica" style="margin:12px 0 4px">E-mail · assunto: <b>${esc(r.exemplo.assunto)}</b></p><div class="previa-email">${r.exemplo.email}</div>` : ''}
+        <div style="text-align:right;margin-top:14px"><button class="btn" id="fechar">Fechar</button></div>`;
+    } catch (e) { $('#modal-corpo').innerHTML = `<p class="erro">${esc(e.message)}</p><button class="btn" id="fechar">Fechar</button>`; }
+    $('#fechar').onclick = fecharModal;
+  }
+  function editar(d) {
+    const novo = !d; d = d || { id: '', trilha: '', ordem: 50, data: '', titulo: '', publico: 'renov_pendente:2026.4', canais: ['wpp'], texto_wpp: '', assunto: '', corpo_email: '', ativo: true };
+    const tipo = String(d.publico).split(':')[0], param = String(d.publico).split(':')[1] || '';
+    $('#modal-corpo').innerHTML = `<h2>${novo ? 'Novo disparo' : 'Disparo ' + esc(d.id)}</h2>
+      <form id="f">
+        <div class="dupla"><label>Número<input name="id" value="${esc(d.id)}" ${novo ? '' : 'readonly'} required></label><label>Trilha<input name="trilha" value="${esc(d.trilha)}" placeholder="2026.4 ou 2027.1"></label></div>
+        <div class="dupla"><label>Data (dd/mm/aaaa ou prazo:ciclo:dias)<input name="data" value="${esc(/^\d{4}-/.test(d.data) ? br(d.data) : d.data)}" required></label><label>Ordem no dia (menor sai primeiro)<input name="ordem" type="number" value="${esc(d.ordem)}"></label></div>
+        <label>Título<input name="titulo" value="${esc(d.titulo)}" required></label>
+        <div class="dupla"><label>Público<select name="tipo">${Object.keys(E.publicos).map((k) => `<option value="${k}" ${k === tipo ? 'selected' : ''}>${esc(E.publicos[k].rotulo)}</option>`).join('')}</select></label>
+          <label>Ciclo ou base (quando pedir)<input name="param" value="${esc(param)}" placeholder="2026.4 · par · impar · ct"></label></div>
+        <div class="dupla"><label class="chave"><input type="checkbox" name="wpp" ${d.canais.indexOf('wpp') >= 0 ? 'checked' : ''}> WhatsApp (fila de 1 clique)</label><label class="chave"><input type="checkbox" name="email" ${d.canais.indexOf('email') >= 0 ? 'checked' : ''}> E-mail automático</label></div>
+        <label>Mensagem de WhatsApp <span class="dica">use {nome}, {atendente} e {prazo}</span><textarea class="campo" name="texto_wpp">${esc(d.texto_wpp)}</textarea></label>
+        <label>Assunto do e-mail<input name="assunto" value="${esc(d.assunto)}"></label>
+        <label>Texto do e-mail <span class="dica">"Olá, {nome}," e a assinatura entram sozinhos</span><textarea class="campo" name="corpo_email">${esc(d.corpo_email)}</textarea></label>
+        <label class="chave"><input type="checkbox" name="ativo" ${d.ativo ? 'checked' : ''}> Disparo ligado</label>
+        <p class="erro" id="erro"></p>
+        <div style="text-align:right"><button type="button" class="btn" id="fechar">Cancelar</button> <button class="btn primario">Salvar</button></div>
+      </form>`;
+    $('#modal').hidden = false;
+    $('#fechar').onclick = fecharModal;
+    $('#f').onsubmit = async (ev) => {
+      ev.preventDefault(); const f = ev.target;
+      const p = f.param.value.trim(), pub = f.tipo.value + (E.publicos[f.tipo.value].param && p ? ':' + p : '');
+      const disparo = { novo, id: f.id.value.trim(), trilha: f.trilha.value.trim(), data: f.data.value.trim(), ordem: f.ordem.value, titulo: f.titulo.value.trim(), publico: pub,
+        canais: [f.wpp.checked ? 'wpp' : '', f.email.checked ? 'email' : ''].filter(Boolean), texto_wpp: f.texto_wpp.value, assunto: f.assunto.value, corpo_email: f.corpo_email.value, ativo: f.ativo.checked };
+      try { const r = await Api.chamar('regua.disparo_salvar', { disparo }); if (!r.ok) throw new Error(r.erro); fecharModal(); aviso('Disparo salvo.', 'ok'); ir('regua'); }
+      catch (e) { $('#erro').textContent = e.message; }
+    };
+  }
+
+  /* ── Configuração ── */
+  function telaConfig() {
+    const c = E.config || {}; const pode = !!me.admin;
+    $('#sub').textContent = c.ligada ? 'Régua ligada' : 'Régua desligada';
+    $('#area').innerHTML = `<form id="fc" class="bloco">
+      <label class="chave"><input type="checkbox" name="ligada" ${c.ligada ? 'checked' : ''}> <b>Régua ligada</b> (gera a fila de WhatsApp todo dia útil às 6h e prepara ou envia os e-mails às 8h)</label>
+      <div class="dupla">
+        <label>Envio dos e-mails<select name="modo_email">
+          <option value="desligado" ${c.modo_email === 'desligado' ? 'selected' : ''}>Desligado (só prepara)</option>
+          <option value="powerautomate" ${c.modo_email === 'powerautomate' ? 'selected' : ''}>Outlook da Estácio, pelo Power Automate</option>
+          <option value="google" ${c.modo_email === 'google' ? 'selected' : ''}>Conta Google do projeto, com resposta para a Estácio</option></select></label>
+        <label>Respostas dos e-mails vão para<input name="responder_para" value="${esc(c.responder_para)}"></label></div>
+      <div class="dupla"><label>WhatsApp na assinatura do e-mail<input name="whatsapp" value="${esc(c.whatsapp)}"></label><label>Horário de atendimento na assinatura<input name="horario" value="${esc(c.horario)}"></label></div>
+      <label>Nome do remetente (modo Google)<input name="remetente_nome" value="${esc(c.remetente_nome)}"></label>
+      <div class="dupla"><label>Follow-up depois de quantos dias úteis sem resposta<input type="number" min="1" max="10" name="followup_dias" value="${esc(c.followup_dias)}"></label><label>Feriados (aaaa-mm-dd, separados por vírgula)<input name="feriados" value="${esc(c.feriados)}"></label></div>
+      <label>Mensagem de follow-up<textarea class="campo" name="followup_texto">${esc(c.followup_texto)}</textarea></label>
+      <p class="dica">Power Automate: o passo a passo está em docs/REGUA_POWER_AUTOMATE.md no repositório. A planilha da fila de e-mails é criada na primeira vez que os e-mails saem nesse modo.</p>
+      ${pode ? '<div style="text-align:right"><button class="btn primario">Salvar configuração</button></div>' : '<p class="dica">Só o administrador altera a configuração.</p>'}</form>`;
+    if (!pode) document.querySelectorAll('#fc input, #fc select, #fc textarea').forEach((x) => { x.disabled = true; });
+    $('#fc').onsubmit = async (ev) => {
+      ev.preventDefault(); const f = ev.target;
+      if (f.ligada.checked && !c.ligada && !confirm('Ligar a régua? A partir do próximo dia útil a fila de WhatsApp é gerada e, se o envio de e-mail estiver ativo, os e-mails saem sozinhos para os alunos.')) return;
+      const config = { ligada: f.ligada.checked, modo_email: f.modo_email.value, responder_para: f.responder_para.value, whatsapp: f.whatsapp.value, horario: f.horario.value,
+        remetente_nome: f.remetente_nome.value, followup_dias: f.followup_dias.value, feriados: f.feriados.value, followup_texto: f.followup_texto.value };
+      try { const r = await Api.chamar('regua.config_salvar', { config }); if (!r.ok) throw new Error(r.erro); E.config = r.config; aviso('Configuração salva.', 'ok'); telaConfig(); }
+      catch (e) { if (!e.auth) aviso(e.message, 'erro'); }
+    };
+  }
+
+  $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') fecharModal(); });
+  ir('fila');
+})();
+</script>
+</body>
+</html>

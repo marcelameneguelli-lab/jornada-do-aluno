@@ -157,6 +157,26 @@ Cada etapa só termina quando os itens dela em `CHECKLIST_RECURSOS.md` estão co
 - EngajaVR: a tela Provas chama `savePoloData` e `loadPoloData`, que não existem no backend, então os registros de provas ficam só no navegador de cada pessoa. O sistema Provas novo grava no servidor.
 - EngajaVR: PIN de admin padrão 1234 guardado no navegador. Substituído pelo perfil admin.
 
+## Régua de comunicação (19/12/2026, versão 1.13.0)
+
+Sistema `regua` que automatiza a régua dos especialistas (Semestre 2026.4 e Renovação 2027.1) para a equipe ficar no atendimento do WhatsApp e presencial.
+
+Decisões de 19/12/2026:
+- WhatsApp em **fila de 1 clique**: a Jornada monta a mensagem e o atendente só abre, confere e envia pelo número dele (sem API paga e sem risco de bloqueio do número).
+- E-mail **automático no dia**, saindo pelo e-mail da Estácio (Power Automate) ou, como reserva, pela conta Google do projeto com resposta para a Estácio.
+- Fila do WhatsApp **dividida igualmente entre quem está no dia** (quem abriu a fila), com reequilíbrio automático.
+
+Como funciona:
+- Servidor: 26_Regua.gs. Abas `regua_disparos` (a régua, editável pela tela, semeada com os 27 disparos dos especialistas que têm WhatsApp ou e-mail) e `regua_fila` (cada mensagem, com status e quem enviou).
+- Públicos prontos: renovação pendente por ciclo, ativos da base, falta agendar AV, AVS, sinais de evasão, formandos com documento pendente, formandos com AAC faltando, estágio pendente (BI). Trancados, cancelados e transferidos ficam sempre de fora.
+- Datas fixas ou relativas ao prazo do ciclo na Renovação (`prazo:2027.1:-7`), sempre em dia útil (fim de semana e feriados da configuração não geram fila).
+- Um WhatsApp por aluno por dia. Mensagens não enviadas expiram no fim do dia (mensagem com prazo não sai atrasada).
+- Follow-up: quem não respondeu em 2 dias úteis volta para a fila de quem mandou a primeira mensagem, só se ainda estiver no público (ex.: não renovou). "Respondeu" cancela o follow-up.
+- Registro: o envio conta na Renovação (aba Envios), em Provas e Estágio (acomp_*), no painel da Régua e no relatório das 20h.
+- Gatilhos: `ativarRegua` cria 6h (fila), 8h (e-mails) e 18h (status do Power Automate). A régua vem desligada; o administrador liga em Configuração.
+- Perfis: todos com o sistema veem Minha fila e Aguardando resposta; gestão vê Painel, Régua (editar e prévia); só o admin liga a régua e muda o modo de e-mail.
+- Guia do Power Automate: docs/REGUA_POWER_AUTOMATE.md.
+
 ## Apoio às Avaliações (21/11/2026)
 
 Sistema `apoio` para o NAAP e o NAE: direcionamento para avaliações e uso da plataforma, sem rotular o aluno (não há campo de diagnóstico, condição ou laudo, e o servidor descarta campos fora da lista).

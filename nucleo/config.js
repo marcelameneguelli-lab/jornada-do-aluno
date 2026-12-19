@@ -2,10 +2,11 @@
 window.JORNADA = {
   nome: 'Jornada do Aluno',
   subtitulo: 'Secretaria Acadêmica VR',
-  versao: '1.12.2',
+  versao: '1.13.0',
   // URL da implantação do Apps Script (termina em /exec). Preencher depois de publicar o backend.
   gasUrl: 'https://script.google.com/macros/s/AKfycby-J1CZXGCFVRALueDrP_GS2cVaSN-KuZB5y5RI3llchFtcsPaiZcrE5yMxjEBCzdt1/exec',
   sistemas: [
+    { id: 'regua',       nome: 'Régua de comunicação', icone: '📣', descricao: 'Fila diária de WhatsApp de 1 clique, follow-up automático e e-mails da régua', etapa: 11, pronto: true, pagina: 'modulos/regua/index.html' },
     { id: 'renovacao',   nome: 'Renovação',   icone: '🔄', descricao: 'Renovação de matrícula, ciclos ímpar e par', etapa: 3, pronto: true },
     { id: 'engajamento', nome: 'Engajamento', icone: '🤝', descricao: 'Acompanhamento e engajamento dos alunos (bases Ímpar, Par e Técnico)', etapa: 4, pronto: true },
     { id: 'provas',      nome: 'Provas',      icone: '📝', descricao: 'AV e AVS no polo: agendamento e acompanhamento', etapa: 5, pronto: true, pagina: 'modulos/acompanhamento/index.html?sistema=provas' },

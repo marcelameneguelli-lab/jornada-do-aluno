@@ -26,7 +26,7 @@ function criar(arquivos){
   const ss = new SS(); const cache={}; const props={};
   const ctx = {
     console, Date, JSON, Math, String, Number, Array, Object, RegExp, Error, Boolean, parseInt, parseFloat, isNaN, encodeURIComponent, decodeURIComponent, globalThis:null,
-    SpreadsheetApp:{ getActiveSpreadsheet:()=>ss, openById:()=>ss, flush(){}, getUi:()=>({alert(){}, createMenu(){return{addItem(){return this},addToUi(){}}}}) },
+    SpreadsheetApp:{ getActiveSpreadsheet:()=>ss, openById:()=>ss, create:()=>ss, flush(){}, getUi:()=>({alert(){}, createMenu(){return{addItem(){return this},addToUi(){}}}}) },
     CacheService:{ getScriptCache:()=>({ get:k=>cache[k]??null, put:(k,v)=>{cache[k]=v}, remove:k=>{delete cache[k]} }) },
     PropertiesService:{ getScriptProperties:()=>({ getProperty:k=>props[k]??null, setProperty:(k,v)=>{props[k]=String(v)}, deleteProperty:k=>{delete props[k]}, getProperties:()=>Object.assign({},props), deleteAllProperties:()=>{Object.keys(props).forEach(k=>delete props[k])} }) },
     LockService:{ getScriptLock:()=>({waitLock(){},releaseLock(){},tryLock(){return true},hasLock(){return true}}) },
