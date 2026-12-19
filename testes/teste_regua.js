@@ -74,4 +74,35 @@ t('editar disparo: coordenação muda o texto e a régua usa o novo', ()=>{ cons
   assert(post({acao:'regua.disparo_salvar',token:tM,disparo:Object.assign({},d,{texto_wpp:'{nome}, teste novo.'})}).ok); g.__reguaHoje='2027-01-13'; const p=post({acao:'regua.previa',token:tM,id:'R5'}); assert.equal(p.exemplo.wpp,'Aluno, teste novo.'); });
 t('fim de semana não gera fila', ()=>{ g.__reguaHoje='2027-01-16'; const n=fila().length; post({acao:'regua.fila',token:tF}); assert.equal(fila().length,n); });
 t('relatório: resumo do dia', ()=>{ const s=g.reguaResumoDia_('2027-01-04'); assert.equal(s.wppEnviados,3); assert.equal(s.emails,4); });
+
+// ── robô de envio ──
+let chave;
+t('robô sem chave não recebe nada', ()=>{ const x=post({acao:'regua.robo_proximo',chave:'errada'}); assert.equal(x.ok,false); });
+t('só o admin gera a chave do robô', ()=>{ assert.equal(post({acao:'regua.robo_chave',token:tF}).permissao,false); const x=post({acao:'regua.robo_chave',token:tM}); assert(x.ok&&x.chave.length>30); chave=x.chave; });
+t('modo manual: robô espera', ()=>{ const x=post({acao:'regua.robo_proximo',chave}); assert(x.ok); assert(/manual/.test(x.pausa)); });
+t('robô ligado: a fila do dia vai para o robô e a equipe fica sem fila', ()=>{ post({acao:'regua.config_salvar',token:tM,config:{modo_wpp:'robo',robo_limite:12,ligada:true}});
+  g.__reguaHoje='2027-01-11'; g.__reguaHora=10; const f=post({acao:'regua.fila',token:tF}); assert.equal(f.robo,true); assert.equal(f.fila.length,0);
+  assert(fila().filter(l=>l[1]==='2027-01-11'&&l[4]==='wpp').every(l=>l[13]==='robo')); });
+t('fora do horário o robô não envia', ()=>{ g.__reguaHora=20; const x=post({acao:'regua.robo_proximo',chave}); assert(/horário/.test(x.pausa)); g.__reguaHora=10; });
+let it;
+t('próxima mensagem: texto sem {atendente}, com nome e telefone, e intervalo cauteloso', ()=>{ const x=post({acao:'regua.robo_proximo',chave}); assert(x.ok&&x.item,JSON.stringify(x)); it=x.item;
+  assert(/^5524/.test(it.telefone)); assert(it.texto.indexOf('{')<0); assert.deepEqual(x.intervalo,[60,120]); });
+t('enviado: conta na Renovação como Robô de envio', ()=>{ assert(post({acao:'regua.robo_resultado',chave,id:it.id,resultado:'enviado'}).ok);
+  const env=g._ss.getSheetByName('Envios').d.slice(1); assert(env.some(l=>/Régua 4/.test(l[8]||'')&&l[6]==='Robô de envio')); });
+t('mesma mensagem não sai duas vezes', ()=>{ assert.equal(post({acao:'regua.robo_resultado',chave,id:it.id,resultado:'enviado'}).repetido,true); });
+t('número inválido e mensagem sem confirmação viram erro, sem reenviar', ()=>{ const a=post({acao:'regua.robo_proximo',chave}).item; post({acao:'regua.robo_resultado',chave,id:a.id,resultado:'invalido'});
+  const b=post({acao:'regua.robo_proximo',chave}).item; const l=fila().filter(x=>x[0]===b.id)[0]; l[16]=String(Date.now()-20*60000);
+  const c=post({acao:'regua.robo_proximo',chave}); assert.equal(fila().filter(x=>x[0]===b.id)[0][14],'erro'); assert(c.item&&c.item.id!==b.id); post({acao:'regua.robo_resultado',chave,id:c.item.id,resultado:'enviado'}); });
+t('painel mostra o status do robô', ()=>{ const p=post({acao:'regua.painel',token:tM}); assert.equal(p.robo.modo,'robo'); assert(p.robo.batida&&p.robo.enviados>=2); });
+t('follow-up pelo robô: se o aluno já respondeu, não envia e marca a original como respondida', ()=>{
+  g.__reguaHoje='2027-01-13'; g.PropertiesService.getScriptProperties().deleteProperty('regua_gerado');
+  let x, achou=null; for(let i=0;i<10;i++){ x=post({acao:'regua.robo_proximo',chave}); if(!x.item) break; if(x.item.followup){ achou=x.item; break; } post({acao:'regua.robo_resultado',chave,id:x.item.id,resultado:'enviado'}); }
+  assert(achou, 'sem follow-up: '+JSON.stringify(x)); assert(/retorno/.test(achou.texto));
+  post({acao:'regua.robo_resultado',chave,id:achou.id,resultado:'respondeu'});
+  const l=fila().filter(y=>y[0]===achou.id)[0]; assert.equal(l[14],'cancelado'); assert.equal(fila().filter(y=>y[0]===l[21])[0][14],'respondeu'); });
+t('limite do dia para o robô', ()=>{ post({acao:'regua.config_salvar',token:tM,config:{robo_limite:10}}); g.__reguaHoje='2027-01-13'; const pend=fila().filter(l=>l[1]==='2027-01-13'&&l[4]==='wpp'&&l[14]==='pendente').length;
+  let x; for(let i=0;i<30;i++){ x=post({acao:'regua.robo_proximo',chave}); if(!x.item) break; post({acao:'regua.robo_resultado',chave,id:x.item.id,resultado:'enviado'}); }
+  assert(x.pausa, JSON.stringify(x)); });
+t('voltando ao manual, o que sobrou vai para a equipe', ()=>{ post({acao:'regua.config_salvar',token:tM,config:{modo_wpp:'manual'}}); g.__reguaHoje='2027-01-20';
+  g.PropertiesService.getScriptProperties().deleteProperty('regua_gerado'); const f=post({acao:'regua.fila',token:tF}); assert.equal(f.robo,false); });
 console.log(ok+' testes da régua passaram');

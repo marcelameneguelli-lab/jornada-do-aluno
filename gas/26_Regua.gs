@@ -47,6 +47,11 @@ const REGUA_CONFIG_PADRAO = {
   followup_dias: 2,
   followup_texto: '{nome}, consegue me dar um retorno? Quero muito te ajudar a resolver isso dentro do prazo 💙',
   feriados: '2026-12-25,2027-01-01,2027-02-09,2027-02-10,2027-03-26,2027-04-21',
+  modo_wpp: 'manual',            // manual (fila de 1 clique da equipe) | robo (computador dedicado com o número de disparos)
+  robo_inicio: 9, robo_fim: 19,  // janela de envio do robô (horas)
+  robo_limite: 300,              // máximo de WhatsApps por dia no número de disparos
+  robo_intervalo_min: 60, robo_intervalo_max: 120, // segundos entre um envio e outro (sorteado), cerca de 40 por hora
+  robo_numero: '',               // número de disparos cadastrado em Números de WhatsApp (para a volumetria)
 };
 
 /* ── públicos: quem recebe cada disparo ─────────────────────────────────────── */
@@ -186,8 +191,15 @@ function reguaCfgSalvar_(d, eu) {
   if ('modo_email' in x) novo.modo_email = ['desligado', 'powerautomate', 'google'].indexOf(x.modo_email) >= 0 ? x.modo_email : 'desligado';
   ['responder_para', 'remetente_nome', 'whatsapp', 'horario', 'followup_texto', 'feriados'].forEach(k => { if (k in x) novo[k] = String(x[k] || '').slice(0, 600); });
   if ('followup_dias' in x) novo.followup_dias = Math.min(10, Math.max(1, parseInt(x.followup_dias, 10) || 2));
+  if ('modo_wpp' in x) novo.modo_wpp = x.modo_wpp === 'robo' ? 'robo' : 'manual';
+  const num = (k, min, max, pad) => { if (k in x) { const v = parseInt(x[k], 10); novo[k] = isNaN(v) ? pad : Math.min(max, Math.max(min, v)); } };
+  num('robo_inicio', 6, 21, 9); num('robo_fim', 7, 22, 19); num('robo_limite', 10, 1000, 300);
+  num('robo_intervalo_min', 30, 600, 60); num('robo_intervalo_max', 40, 900, 120);
+  if (novo.robo_intervalo_max < novo.robo_intervalo_min) novo.robo_intervalo_max = novo.robo_intervalo_min + 30;
+  if (novo.robo_fim <= novo.robo_inicio) novo.robo_fim = novo.robo_inicio + 1;
+  if ('robo_numero' in x) novo.robo_numero = wppIdValido_(x.robo_numero);
   PropertiesService.getScriptProperties().setProperty('regua_cfg', JSON.stringify(novo));
-  log_('REGUA', eu.email, 'configuração: ligada=' + novo.ligada + ' e-mail=' + novo.modo_email);
+  log_('REGUA', eu.email, 'configuração: ligada=' + novo.ligada + ' e-mail=' + novo.modo_email + ' whatsapp=' + novo.modo_wpp);
   return { ok: true, config: novo };
 }
 
@@ -448,6 +460,7 @@ function reguaGerar_(forcar) {
         base: l[RF.base], matricula: String(l[RF.matricula]), nome: l[RF.nome], telefone: String(l[RF.telefone]), email: '', sistema: l[RF.sistema], ciclo: l[RF.ciclo],
         extra: (function () { try { return JSON.parse(l[RF.extra] || '{}'); } catch (e) { return {}; } })(), atendente: emailDe[String(l[RF.enviado_por] || '')] || '', status: 'pendente', fu_de: l[RF.id], obs: '' })) resumo.followups++;
     });
+    if (cfg.modo_wpp === 'robo') novas.forEach(l => { if (l[RF.canal] === 'wpp') l[RF.atendente] = REGUA_ROBO; });
     if (novas.length) {
       sh.getRange(sh.getLastRow() + 1, 1, novas.length, REGUA_CAB_FILA.length).setNumberFormat('@').setValues(novas);
     }
@@ -469,9 +482,9 @@ function reguaPresentes_(hoje, eu) {
 }
 
 /** Reparte os WhatsApps pendentes do dia: cada presente fica com a mesma quantidade (diferença máxima de 1). */
-function reguaReequilibrar_(sh, linhas, hoje, presentes) {
+function reguaReequilibrar_(sh, linhas, hoje, presentes, cfg) {
   const quem = Object.keys(presentes).sort();
-  if (!quem.length) return;
+  if (!quem.length || (cfg && cfg.modo_wpp === 'robo')) return; // com o robô ligado a equipe não recebe fila
   const pend = linhas.filter(l => l[RF.data] === hoje && l[RF.canal] === 'wpp' && l[RF.status] === 'pendente');
   const abertos = {}; linhas.forEach(l => { if (l[RF.data] === hoje && l[RF.canal] === 'wpp' && l[RF.status] === 'aberto') abertos[l[RF.atendente]] = (abertos[l[RF.atendente]] || 0) + 1; });
   const total = pend.length;
@@ -499,7 +512,7 @@ function reguaMinhaFila_(d, eu) {
   let fila;
   try {
     fila = reguaFila_();
-    reguaReequilibrar_(fila.sh, fila.linhas, hoje, presentes);
+    reguaReequilibrar_(fila.sh, fila.linhas, hoje, presentes, cfg);
   } finally { lock.releaseLock(); }
   const disp = {}; reguaDisparos_().forEach(x => { disp[x.id] = x; });
   const ctx = { cfg: cfg };
@@ -523,7 +536,7 @@ function reguaMinhaFila_(d, eu) {
   });
   minha.sort((a, b) => (a.tipo === 'followup') - (b.tipo === 'followup') || String(a.disparo).localeCompare(String(b.disparo)) || String(a.nome).localeCompare(String(b.nome)));
   aguardando.sort((a, b) => (Number(b.enviado_em) || 0) - (Number(a.enviado_em) || 0));
-  return { ok: true, data: hoje, ligada: !!cfg.ligada, util: reguaDiaUtil_(hoje, cfg), fila: minha, aguardando: aguardando.slice(0, 300),
+  return { ok: true, data: hoje, ligada: !!cfg.ligada, robo: cfg.modo_wpp === 'robo', util: reguaDiaUtil_(hoje, cfg), fila: cfg.modo_wpp === 'robo' ? [] : minha, aguardando: aguardando.slice(0, 300),
     enviadasHoje: enviadasHoje, restamEquipe: restamEquipe, presentes: Object.keys(presentes).map(e => presentes[e]), geracao: g };
 }
 
@@ -727,7 +740,7 @@ function reguaPainel_(d, eu) {
     .filter(x => (x.data && x.data >= hoje && x.data <= reguaSomaDias_(hoje, 45)) || x.erro).sort((a, b) => String(a.data).localeCompare(String(b.data)));
   let resumo = null; try { resumo = JSON.parse(PropertiesService.getScriptProperties().getProperty('regua_resumo_' + dia) || 'null'); } catch (e) { resumo = null; }
   const presentes = (function () { try { const p = JSON.parse(PropertiesService.getScriptProperties().getProperty('regua_presentes') || '{}'); return p.data === hoje ? Object.keys(p.emails).map(k => p.emails[k]) : []; } catch (e) { return []; } })();
-  return { ok: true, data: dia, hoje: hoje, config: cfg, totais: totais, porDisparo: Object.keys(porDisp).map(k => porDisp[k]), porAtendente: porAtend,
+  return { ok: true, data: dia, hoje: hoje, config: cfg, robo: reguaRoboStatus_(fila, hoje, cfg), totais: totais, porDisparo: Object.keys(porDisp).map(k => porDisp[k]), porAtendente: porAtend,
     respostas: resp, proximos: proximos, resumo: resumo, presentes: presentes, paPlanilha: PropertiesService.getScriptProperties().getProperty('regua_pa_planilha') || '' };
 }
 
@@ -759,6 +772,115 @@ function reguaResumoDia_(dia) {
   return r;
 }
 
+/* ── robô de envio (computador dedicado, WhatsApp Web do número de disparos) ──
+ * O script ferramentas/robo-whatsapp.user.js (Tampermonkey) pede a próxima mensagem, abre a conversa já
+ * preenchida, confere e clica em enviar, e devolve o resultado. Ele se identifica pela chave do robô
+ * (gerada pelo administrador em Configuração; aqui só fica o resumo da chave).
+ * O servidor controla a janela de horário, o limite diário e o intervalo; o robô só obedece.
+ */
+const REGUA_ROBO = 'robo';
+const REGUA_ROBO_NOME = 'Robô de envio';
+const REGUA_ROBO_EU = { email: 'robo@jornada', nome: REGUA_ROBO_NOME, perfil: 'admin', sistemas: ['todos'] };
+
+function reguaHash_(t) { return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(t), Utilities.Charset.UTF_8)); }
+function reguaRoboNovaChave_(eu) {
+  const chave = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty('regua_robo_chave', reguaHash_(chave));
+  log_('REGUA', eu.email, 'gerou uma chave nova para o robô (a anterior deixou de valer)');
+  return { ok: true, chave: chave };
+}
+function reguaRoboAutorizado_(d) {
+  const h = PropertiesService.getScriptProperties().getProperty('regua_robo_chave');
+  return !!(h && d && d.chave && iguais_(reguaHash_(d.chave), h));
+}
+function reguaHora_() { return globalThis.__reguaHora != null ? globalThis.__reguaHora : parseInt(Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'HH'), 10); }
+function reguaRoboBatida_(info) {
+  try { PropertiesService.getScriptProperties().setProperty('regua_robo_batida', JSON.stringify(Object.assign({ ts: Date.now() }, info || {})).slice(0, 500)); } catch (e) { /* ok */ }
+}
+
+/** Texto para o robô: ele não é uma pessoa, então "Aqui é {atendente}" vira a Secretaria. */
+function reguaTextoRobo_(t) {
+  return String(t || '').replace(/Aqui é \{atendente\}, da Secretaria( da Estácio Volta Redonda)?/g, 'Aqui é a Secretaria Acadêmica da Estácio Volta Redonda')
+    .replace(/\{atendente\}/g, 'a equipe da Secretaria');
+}
+
+function reguaRoboProximo_(d) {
+  if (!reguaRoboAutorizado_(d)) return { ok: false, erro: 'Chave do robô inválida. Gere uma nova em Régua > Configuração.' };
+  const cfg = reguaCfg_(), hoje = reguaHoje_();
+  const pausa = (msg, seg) => { reguaRoboBatida_({ estado: msg }); return { ok: true, pausa: msg, esperar: seg }; };
+  if (!cfg.ligada) return pausa('A régua está desligada.', 600);
+  if (cfg.modo_wpp !== 'robo') return pausa('O envio pelo robô está desligado (WhatsApp em modo manual).', 600);
+  if (!reguaDiaUtil_(hoje, cfg)) return pausa('Hoje não é dia útil.', 1800);
+  const h = reguaHora_();
+  if (h < cfg.robo_inicio || h >= cfg.robo_fim) return pausa('Fora do horário de envio (' + cfg.robo_inicio + 'h às ' + cfg.robo_fim + 'h).', 600);
+  reguaGerar_(false);
+  const lock = bloqueio_(20000);
+  try {
+    const fila = reguaFila_();
+    let enviados = 0;
+    fila.linhas.forEach(l => {
+      if (l[RF.data] !== hoje || l[RF.canal] !== 'wpp') return;
+      if (l[RF.enviado_por] === REGUA_ROBO_NOME && l[RF.status] !== 'pendente' && l[RF.status] !== 'aberto') enviados++;
+      // ficou aberta sem resposta do robô (computador desligou no meio): não reenvia, vira erro para conferir
+      if (l[RF.status] === 'aberto' && l[RF.aberto_por] === REGUA_ROBO_NOME && Date.now() - (Number(l[RF.aberto_em]) || 0) > 15 * 60000) {
+        l[RF.status] = 'erro'; l[RF.obs] = 'o robô não confirmou o envio: confira na conversa'; reguaGravarLinha_(fila.sh, l);
+      }
+    });
+    if (enviados >= cfg.robo_limite) return pausa('Limite do dia atingido (' + cfg.robo_limite + ' mensagens).', 1800);
+    const pend = fila.linhas.filter(l => l[RF.data] === hoje && l[RF.canal] === 'wpp' && l[RF.status] === 'pendente');
+    if (!pend.length) return pausa('Fila do dia concluída.', 900);
+    const l = pend[0];
+    l[RF.status] = 'aberto'; l[RF.aberto_por] = REGUA_ROBO_NOME; l[RF.aberto_em] = Date.now(); l[RF.atendente] = REGUA_ROBO;
+    reguaGravarLinha_(fila.sh, l);
+    const disp = reguaDisparos_().filter(x => x.id === l[RF.disparo])[0] || {};
+    const texto = reguaTextoRobo_(reguaTexto_(l[RF.tipo] === 'followup' ? cfg.followup_texto : disp.texto_wpp, { nome: l[RF.nome] }, { cfg: cfg }, disp));
+    reguaRoboBatida_({ estado: 'enviando', enviados: enviados, restam: pend.length });
+    return { ok: true, item: { id: l[RF.id], telefone: String(l[RF.telefone]), texto: texto, followup: l[RF.tipo] === 'followup', nome: reguaPrimeiroNome_(l[RF.nome]) },
+      intervalo: [cfg.robo_intervalo_min, cfg.robo_intervalo_max], enviados: enviados, limite: cfg.robo_limite, restam: pend.length };
+  } finally { lock.releaseLock(); }
+}
+
+/** Resultado vindo do robô: enviado | invalido | respondeu (follow-up que não precisou sair) | erro. */
+function reguaRoboResultado_(d) {
+  if (!reguaRoboAutorizado_(d)) return { ok: false, erro: 'Chave do robô inválida.' };
+  const res = ['enviado', 'invalido', 'respondeu', 'erro'].indexOf(d.resultado) >= 0 ? d.resultado : 'erro';
+  const cfg = reguaCfg_();
+  const lock = bloqueio_(20000);
+  let o = null;
+  try {
+    const { sh, l, linhas } = reguaAcharLinha_(d.id);
+    if (!l) return { ok: false, erro: 'Mensagem não encontrada.' };
+    if (l[RF.status] !== 'aberto' && l[RF.status] !== 'erro') return { ok: true, repetido: true };
+    l[RF.enviado_por] = REGUA_ROBO_NOME; l[RF.enviado_em] = Date.now(); l[RF.obs] = String(d.obs || '').slice(0, 300);
+    if (res === 'respondeu') {
+      l[RF.status] = 'cancelado'; l[RF.obs] = 'o aluno já tinha respondido: follow-up não enviado';
+      const orig = linhas.filter(x => x[RF.id] === l[RF.fu_de])[0];
+      if (orig && orig[RF.status] === 'enviado') { orig[RF.status] = 'respondeu'; orig[RF.resposta_em] = Date.now(); reguaGravarLinha_(sh, orig); }
+    } else {
+      l[RF.status] = res;
+      l[RF.numero_wpp] = res === 'enviado' ? (cfg.robo_numero || '') : '';
+    }
+    reguaGravarLinha_(sh, l);
+    o = reguaObj_(l);
+  } finally { lock.releaseLock(); }
+  if (res === 'enviado') { try { reguaRegistrarNoSistema_(o, REGUA_ROBO_EU); } catch (e) { log_('REGUA', 'robô', 'registro no sistema falhou: ' + e.message); } }
+  reguaRoboBatida_({ estado: res === 'enviado' ? 'aguardando o intervalo' : res });
+  return { ok: true };
+}
+
+function reguaRoboStatus_(fila, hoje, cfg) {
+  let b = null; try { b = JSON.parse(PropertiesService.getScriptProperties().getProperty('regua_robo_batida') || 'null'); } catch (e) { b = null; }
+  let enviados = 0, restam = 0, erros = 0;
+  fila.linhas.forEach(l => {
+    if (l[RF.data] !== hoje || l[RF.canal] !== 'wpp') return;
+    if (l[RF.enviado_por] === REGUA_ROBO_NOME && l[RF.status] === 'enviado') enviados++;
+    if (l[RF.enviado_por] === REGUA_ROBO_NOME && l[RF.status] === 'erro') erros++;
+    if (l[RF.status] === 'pendente' || l[RF.status] === 'aberto') restam++;
+  });
+  return { modo: cfg.modo_wpp, batida: b, enviados: enviados, restam: restam, erros: erros, limite: cfg.robo_limite,
+    temChave: !!PropertiesService.getScriptProperties().getProperty('regua_robo_chave') };
+}
+
 /* ── gatilhos ───────────────────────────────────────────────────────────────── */
 function reguaManha() { reguaGerar_(false); }
 function reguaEmails() { reguaGerar_(false); reguaEnviarEmails_(); }
@@ -785,13 +907,16 @@ function Modulo_regua() {
       disparos:      () => ({ ok: true, disparos: reguaDisparos_(), publicos: REGUA_PUBLICOS }),
       disparo_salvar:(d, eu) => reguaDisparoSalvar_(d, eu),
       previa:        (d, eu) => reguaPrevia_(d, eu),
-      config:        () => ({ ok: true, config: reguaCfg_() }),
+      config:        () => ({ ok: true, config: reguaCfg_(), roboChave: !!PropertiesService.getScriptProperties().getProperty('regua_robo_chave') }),
+      robo_chave:    (d, eu) => reguaRoboNovaChave_(eu),
+      robo_proximo:  (d) => reguaRoboProximo_(d),
+      robo_resultado:(d) => reguaRoboResultado_(d),
       config_salvar: (d, eu) => reguaCfgSalvar_(d, eu),
       gerar_agora:   (d, eu) => reguaGerar_(!!d.forcar),
       emails_enviar: () => reguaEnviarEmails_(),
       emails_sync:   () => reguaSincronizarPA_(),
     },
     gestao: ['painel', 'disparo_salvar', 'previa', 'gerar_agora', 'emails_sync'],
-    admin: ['config_salvar', 'emails_enviar'],
+    admin: ['config_salvar', 'emails_enviar', 'robo_chave'],
   };
 }

@@ -93,7 +93,7 @@
       if (E.aba === 'fila' || E.aba === 'aguardando') { const r = await Api.chamar('regua.fila', {}, { timeout: 180000 }); if (!r.ok) throw new Error(r.erro); E.fila = r; }
       if (E.aba === 'painel') { const r = await Api.chamar('regua.painel', { data: E.dia }, { timeout: 120000 }); if (!r.ok) throw new Error(r.erro); E.painel = r; }
       if (E.aba === 'regua') { const r = await Api.chamar('regua.disparos', {}); if (!r.ok) throw new Error(r.erro); E.disparos = r.disparos; E.publicos = r.publicos; }
-      if (E.aba === 'config') { const r = await Api.chamar('regua.config', {}); if (!r.ok) throw new Error(r.erro); E.config = r.config; }
+      if (E.aba === 'config') { const r = await Api.chamar('regua.config', {}); if (!r.ok) throw new Error(r.erro); E.config = r.config; E.roboChave = r.roboChave; if (window.Wpp) await Wpp.carregar(); }
     } catch (e) { if (!e.auth) aviso(e.message || 'Não foi possível carregar.', 'erro'); }
     desenharAbas();
   }
@@ -115,6 +115,7 @@
     let topo = '';
     if (!F.ligada) topo = '<div class="lembrete alerta">A régua está desligada. A coordenação liga em Configuração quando quiser começar.</div>';
     else if (!F.util) topo = '<div class="lembrete">Hoje não é dia útil: a régua não gera mensagens.</div>';
+    else if (F.robo) topo = '<div class="lembrete">🤖 O robô está enviando a régua pelo número de disparos. Você fica com as respostas dos alunos no Ferdium. Quando o aluno responder, o atendimento segue normal no sistema de origem.</div>';
     $('#area').innerHTML = `${topo}
       <div class="cards">
         <div class="card" style="--cor:#25D366"><b>${F.fila.length}</b><span>Na minha fila agora</span></div>
@@ -129,7 +130,7 @@
         <button class="btn mini" id="atualizar">↻ Atualizar fila</button>
       </div>
       <div class="lembrete">Abra a mensagem, confira e envie pelo seu WhatsApp. Depois clique em <b>Enviei</b>. Quem não responder em 2 dias úteis volta para a fila com o follow-up, se ainda estiver pendente. Quando o aluno responder, marque em <b>Aguardando resposta</b>.</div>
-      <div id="lista">${F.fila.length ? F.fila.map(cartao).join('') : '<div class="vazio">🎉 Sua fila de hoje está zerada. Agora é com o atendimento.</div>'}</div>`;
+      <div id="lista">${F.fila.length ? F.fila.map(cartao).join('') : `<div class="vazio">${F.robo ? '🤖 Com o robô ligado, a sua fila fica vazia.' : '🎉 Sua fila de hoje está zerada. Agora é com o atendimento.'}</div>`}</div>`;
     $('#abrir-em').onchange = (e) => { E.abrirEm = e.target.value; try { localStorage.setItem('regua_abrir_em', E.abrirEm); } catch (x) { /* ok */ } };
     $('#atualizar').onclick = () => ir('fila');
     E.campoWpp = Wpp.campo($('#wpp-padrao'), { canal: () => 'WhatsApp', rotulo: 'Estou enviando pelo número', estiloLabel: 'margin:0', estiloSelect: 'margin-top:2px' });
@@ -207,6 +208,7 @@
         <button class="btn mini" id="gerar">Gerar a fila de hoje agora</button>
         ${P.config.modo_email === 'powerautomate' ? '<button class="btn mini" id="sync">Atualizar e-mails do Power Automate</button>' : ''}
         <span class="dica" style="margin:0">No dia: ${P.presentes.length ? esc(P.presentes.join(', ')) : 'ninguém abriu a fila ainda'}</span></div>
+      ${blocoRobo(P)}
       <div class="cards">
         <div class="card" style="--cor:#25D366"><b>${soma(w, ['enviado', 'respondeu'])}</b><span>WhatsApps enviados</span></div>
         <div class="card" style="--cor:#f79009"><b>${soma(w, ['pendente', 'aberto'])}</b><span>WhatsApps na fila</span></div>
@@ -225,6 +227,16 @@
     $('#dia').onchange = (e) => { E.dia = e.target.value; ir('painel'); };
     $('#gerar').onclick = async () => { try { const r = await Api.chamar('regua.gerar_agora', {}, { timeout: 300000 }); if (!r.ok) throw new Error(r.erro); aviso(r.desligada ? 'A régua está desligada.' : r.naoUtil ? 'Hoje não é dia útil.' : r.ja ? 'A fila de hoje já foi gerada.' : r.geradas + ' mensagem(ns) gerada(s).', 'ok'); ir('painel'); } catch (e) { if (!e.auth) aviso(e.message, 'erro'); } };
     if ($('#sync')) $('#sync').onclick = async () => { try { const r = await Api.chamar('regua.emails_sync', {}, { timeout: 300000 }); aviso(r.atualizados + ' e-mail(s) atualizado(s).', 'ok'); ir('painel'); } catch (e) { if (!e.auth) aviso(e.message, 'erro'); } };
+  }
+
+  function blocoRobo(P) {
+    const R = P.robo || {};
+    if (R.modo !== 'robo') return '';
+    const b = R.batida, min = b ? Math.round((Date.now() - b.ts) / 60000) : null;
+    const vivo = b && min <= 10;
+    return `<div class="bloco" style="border-left:5px solid ${vivo ? 'var(--verde)' : 'var(--erro)'}"><h2>🤖 Robô de envio</h2>
+      <p style="margin:0">${vivo ? 'Ativo' : '<b style="color:var(--erro)">Sem sinal</b>'}${b ? ` · último contato há ${min} min · ${esc(b.estado || '')}` : ' · o robô ainda não se conectou'}</p>
+      <p class="dica" style="margin:6px 0 0">Hoje: ${R.enviados} de ${R.limite} enviados · ${R.restam} na fila${R.erros ? ` · ${R.erros} para conferir (o robô não confirmou)` : ''}.${vivo ? '' : ' Confira se o computador dedicado está ligado, com o WhatsApp Web aberto e o robô sem pausa.'}</p></div>`;
   }
 
   /* ── Régua (disparos) ── */
@@ -301,15 +313,35 @@
         <label>Respostas dos e-mails vão para<input name="responder_para" value="${esc(c.responder_para)}"></label></div>
       <div class="dupla"><label>WhatsApp na assinatura do e-mail<input name="whatsapp" value="${esc(c.whatsapp)}"></label><label>Horário de atendimento na assinatura<input name="horario" value="${esc(c.horario)}"></label></div>
       <label>Nome do remetente (modo Google)<input name="remetente_nome" value="${esc(c.remetente_nome)}"></label>
+      <fieldset><legend>WhatsApp</legend>
+        <div class="dupla"><label>Quem envia<select name="modo_wpp">
+          <option value="manual" ${c.modo_wpp !== 'robo' ? 'selected' : ''}>Equipe, pela fila de 1 clique</option>
+          <option value="robo" ${c.modo_wpp === 'robo' ? 'selected' : ''}>Robô no computador dedicado (número de disparos)</option></select></label>
+          <label>Número de disparos (para a volumetria)<select name="robo_numero"><option value="">Não informado</option>${(window.Wpp ? Wpp.ativos() : []).map((n) => `<option value="${esc(n.id)}" ${n.id === c.robo_numero ? 'selected' : ''}>${esc(n.nome)}${n.telefone ? ' · ' + esc(n.telefone) : ''}</option>`).join('')}</select></label></div>
+        <div class="dupla"><label>Robô envia das (hora)<input type="number" name="robo_inicio" min="6" max="21" value="${esc(c.robo_inicio)}"></label><label>até as (hora)<input type="number" name="robo_fim" min="7" max="22" value="${esc(c.robo_fim)}"></label></div>
+        <div class="dupla"><label>Limite por dia<input type="number" name="robo_limite" min="10" max="1000" value="${esc(c.robo_limite)}"></label>
+          <label>Intervalo entre envios, em segundos (sorteado)<span style="display:flex;gap:6px"><input type="number" name="robo_intervalo_min" min="30" value="${esc(c.robo_intervalo_min)}"><input type="number" name="robo_intervalo_max" min="40" value="${esc(c.robo_intervalo_max)}"></span></label></div>
+        <p class="dica">O padrão (60 a 120 segundos, até 300 por dia, das 9h às 19h) é o ritmo cauteloso. Acelerar aumenta o risco de o WhatsApp bloquear o número de disparos.</p>
+        <p class="dica">Instalação: no computador dedicado, instale a extensão Tampermonkey no Chrome, abra <a href="../../ferramentas/robo-whatsapp.user.js" target="_blank" rel="noopener">o script do robô</a> e confirme a instalação. Abra o WhatsApp Web com o número de disparos e, no painel do robô (canto da tela), clique em ⚙ para informar o endereço do servidor e a chave.</p>
+        ${pode ? `<button type="button" class="btn mini" id="chave">${E.roboChave ? 'Gerar nova chave (a atual deixa de valer)' : 'Gerar a chave do robô'}</button> <span id="chave-txt" class="dica"></span>` : ''}
+      </fieldset>
       <div class="dupla"><label>Follow-up depois de quantos dias úteis sem resposta<input type="number" min="1" max="10" name="followup_dias" value="${esc(c.followup_dias)}"></label><label>Feriados (aaaa-mm-dd, separados por vírgula)<input name="feriados" value="${esc(c.feriados)}"></label></div>
       <label>Mensagem de follow-up<textarea class="campo" name="followup_texto">${esc(c.followup_texto)}</textarea></label>
       <p class="dica">Power Automate: o passo a passo está em docs/REGUA_POWER_AUTOMATE.md no repositório. A planilha da fila de e-mails é criada na primeira vez que os e-mails saem nesse modo.</p>
       ${pode ? '<div style="text-align:right"><button class="btn primario">Salvar configuração</button></div>' : '<p class="dica">Só o administrador altera a configuração.</p>'}</form>`;
     if (!pode) document.querySelectorAll('#fc input, #fc select, #fc textarea').forEach((x) => { x.disabled = true; });
+    if ($('#chave')) $('#chave').onclick = async () => {
+      if (E.roboChave && !confirm('Gerar uma chave nova? O robô para até você colar a chave nova nele.')) return;
+      try { const r = await Api.chamar('regua.robo_chave', {}); if (!r.ok) throw new Error(r.erro); E.roboChave = true;
+        $('#chave-txt').innerHTML = `Chave (aparece só agora, copie e cole no robô): <b style="font-family:Consolas,monospace;user-select:all;color:var(--texto)">${esc(r.chave)}</b><br>Endereço do servidor: <span style="user-select:all">${esc(JORNADA.gasUrl)}</span>`; }
+      catch (e) { if (!e.auth) aviso(e.message, 'erro'); }
+    };
     $('#fc').onsubmit = async (ev) => {
       ev.preventDefault(); const f = ev.target;
+      if (f.modo_wpp.value === 'robo' && c.modo_wpp !== 'robo' && !confirm('Ligar o robô? As mensagens de WhatsApp da régua passam a sair sozinhas pelo número de disparos, e a fila da equipe fica vazia.')) return;
       if (f.ligada.checked && !c.ligada && !confirm('Ligar a régua? A partir do próximo dia útil a fila de WhatsApp é gerada e, se o envio de e-mail estiver ativo, os e-mails saem sozinhos para os alunos.')) return;
-      const config = { ligada: f.ligada.checked, modo_email: f.modo_email.value, responder_para: f.responder_para.value, whatsapp: f.whatsapp.value, horario: f.horario.value,
+      const config = { ligada: f.ligada.checked, modo_email: f.modo_email.value, modo_wpp: f.modo_wpp.value, robo_numero: f.robo_numero.value,
+        robo_inicio: f.robo_inicio.value, robo_fim: f.robo_fim.value, robo_limite: f.robo_limite.value, robo_intervalo_min: f.robo_intervalo_min.value, robo_intervalo_max: f.robo_intervalo_max.value, responder_para: f.responder_para.value, whatsapp: f.whatsapp.value, horario: f.horario.value,
         remetente_nome: f.remetente_nome.value, followup_dias: f.followup_dias.value, feriados: f.feriados.value, followup_texto: f.followup_texto.value };
       try { const r = await Api.chamar('regua.config_salvar', { config }); if (!r.ok) throw new Error(r.erro); E.config = r.config; aviso('Configuração salva.', 'ok'); telaConfig(); }
       catch (e) { if (!e.auth) aviso(e.message, 'erro'); }

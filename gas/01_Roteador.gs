@@ -8,7 +8,7 @@
  * bloqueiam a leitura da resposta do fetch.
  */
 
-const ACOES_PUBLICAS = ['nucleo.ping', 'nucleo.entrar'];
+const ACOES_PUBLICAS = ['nucleo.ping', 'nucleo.entrar', 'regua.robo_proximo', 'regua.robo_resultado']; // as do robô conferem a chave dele (26_Regua)
 // ações de leitura que valem para todo usuário logado, mesmo sem o sistema liberado
 const ACOES_TODOS_LOGADOS = ['apoio.orientacoes'];
 

@@ -176,6 +176,7 @@ Como funciona:
 - Gatilhos: `ativarRegua` cria 6h (fila), 8h (e-mails) e 18h (status do Power Automate). A régua vem desligada; o administrador liga em Configuração.
 - Perfis: todos com o sistema veem Minha fila e Aguardando resposta; gestão vê Painel, Régua (editar e prévia); só o admin liga a régua e muda o modo de e-mail.
 - Guia do Power Automate: docs/REGUA_POWER_AUTOMATE.md.
+- Robô de envio (decisão de 19/12/2026, sem contratar a API da Meta): número só para disparos, computador dedicado, ritmo cauteloso. Script Tampermonkey em ferramentas/robo-whatsapp.user.js; ações públicas `regua.robo_proximo` e `regua.robo_resultado`, protegidas pela chave do robô (só o resumo fica no servidor). O servidor decide horário, limite diário e intervalo. Guia: docs/REGUA_ROBO_WHATSAPP.md.
 
 ## Apoio às Avaliações (21/11/2026)
 
