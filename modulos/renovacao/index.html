@@ -14,6 +14,7 @@
 <script src="../../nucleo/config.js"></script>
 <script src="../../nucleo/api.js"></script>
 <script src="../../nucleo/wpp.js?v=1.10.0"></script>
+<script src="../../nucleo/carteiras.js?v=1.13.0"></script>
 <script>
 /* Jornada do Aluno: login, avisos e sessão ficam na tela base */
 window.App = (window.parent && window.parent !== window) ? window.parent.App : null;
@@ -664,7 +665,7 @@ const S = {
   curvas:    JSON.parse(localStorage.getItem('curvas')||'{}'),
   pg: 1, ipp: 20,
   fil: {
-    busca:'', curso:'', modalidade:'', condicao:'',
+    busca:'', curso:'', carteira:(window.Carteiras ? Carteiras.padrao() : ''), modalidade:'', condicao:'',
     tipoInad:'', risco:'', faixaDivida:'', faixaAprov:'',
     propensao:'', safra:'', situacao:'', formando:'', status:''
   },
@@ -2364,6 +2365,7 @@ function filtrar() {
       if(!match) return false;
     }
     if(f.curso      && a.curso      !== f.curso)      return false;
+    if(f.carteira   && window.Carteiras && !Carteiras.passa(a.curso, f.carteira)) return false;
     if(f.modalidade && a.modalidade !== f.modalidade) return false;
     if(f.condicao   && a.condicao   !== f.condicao)   return false;
     if(f.tipoInad   && a.tipoInad   !== f.tipoInad)   return false;
@@ -2465,6 +2467,8 @@ function rAlunos() {
     <select title="Curso" onchange="S.fil.curso=this.value;S.pg=1;rAlunos()">
       ${opt(cursos,'curso','Curso')}
     </select>
+
+    ${window.Carteiras ? `<select title="Carteira: cursos de cada atendente" onchange="S.fil.carteira=this.value;S.pg=1;rAlunos()">${Carteiras.opcoes(S.fil.carteira||'')}</select>` : ''}
 
     <select title="Modalidade" onchange="S.fil.modalidade=this.value;S.pg=1;rAlunos()">
       <option value="">Mod. Modalidade</option>
@@ -4952,7 +4956,7 @@ function calcRitmo() {
 // ═══════════════════════════════════════════
 function limparFiltros() {
   S.fil = {
-    busca:'', curso:'', modalidade:'', condicao:'',
+    busca:'', curso:'', carteira:'', modalidade:'', condicao:'',
     tipoInad:'', risco:'', faixaDivida:'', faixaAprov:'',
     propensao:'', safra:'', situacao:'', formando:'', status:''
   };

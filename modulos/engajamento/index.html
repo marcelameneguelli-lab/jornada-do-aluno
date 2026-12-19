@@ -598,6 +598,7 @@ input[type=checkbox].row-cb,input[type=checkbox]#cb-all{width:15px;height:15px;c
   <script src="../../nucleo/config.js"></script>
   <script src="../../nucleo/api.js"></script>
   <script src="../../nucleo/situacao.js?v=1.9.0"></script>
+  <script src="../../nucleo/carteiras.js?v=1.13.0"></script>
   <script src="../../nucleo/wpp.js?v=1.10.0"></script>
   <script>
   /* Jornada do Aluno: login, avisos e sessão ficam na tela base */
@@ -801,6 +802,12 @@ input[type=checkbox].row-cb,input[type=checkbox]#cb-all{width:15px;height:15px;c
         <label>Curso</label>
         <select id="f-curso" onchange="applyFilters()">
           <option value="">Todos</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label>Carteira</label>
+        <select id="f-carteira" onchange="applyFilters()" title="Cursos de cada atendente (divisão por curso)">
+          <option value="">Todas as carteiras</option>
         </select>
       </div>
       <div class="filter-group">
@@ -3225,6 +3232,15 @@ function populateSemFilter() {
     selSit.outerHTML = Situacao.select('f-sit', sitVals, curSit || 'ativos').replace('<select ', '<select onchange="applyFilters()" ');
   }
 
+  // Carteira — divisão de cursos por atendente (nucleo/carteiras.js); padrão "Meus cursos" nas bases ímpar e par
+  const selCart = document.getElementById('f-carteira');
+  if (selCart && window.Carteiras) {
+    const primeira = !selCart.dataset.pronto;
+    const atual = primeira ? (isCT() ? '' : Carteiras.padrao()) : ((isCT() && selCart.value === 'meus') ? '' : selCart.value);
+    selCart.innerHTML = Carteiras.opcoes(atual);
+    selCart.dataset.pronto = '1';
+  }
+
   // Cursos — dinâmico por base, ordenado alfabeticamente
   const selCurso = document.getElementById('f-curso');
   if (selCurso) {
@@ -3244,6 +3260,7 @@ function applyFilters() {
   const fin = document.getElementById('f-fin').value;
   const prop = document.getElementById('f-prop').value;
   const curso = document.getElementById('f-curso') ? document.getElementById('f-curso').value : '';
+  const carteira = document.getElementById('f-carteira') && window.Carteiras ? document.getElementById('f-carteira').value : '';
   const sit = document.getElementById('f-sit').value;
   const acion = document.getElementById('f-acion').value;
   const formando = document.getElementById('f-formando') ? document.getElementById('f-formando').value : '';
@@ -3261,6 +3278,7 @@ function applyFilters() {
     if (fin !== '' && String(r.INADIMPLENTE) !== fin) return false;
     if (prop && r.PROPENSAO_EVASAO !== prop) return false;
     if (curso && (r.NOM_CURSO || '') !== curso) return false;
+    if (carteira && !Carteiras.passa(r.NOM_CURSO, carteira)) return false;
     const rSit = r.NOM_SITUACAO_ALUNO || r.SITUACAO_ALUNO || '';
     if (!Situacao.passa(rSit, sit || 'ativos')) return false;
     // Filtro acionamento: considera apenas acionamentos da base ativa (semestre atual)
@@ -3307,8 +3325,9 @@ function applyFilters() {
 
 function clearFilters() {
   setPrio('');
-  ['f-search','f-periodo','f-tipo-curso','f-safra','f-mod','f-fin','f-prop','f-aprov','f-crit-se','f-curso','f-sit','f-acion','f-formando','f-trancamento'].forEach(id => {
+  ['f-search','f-periodo','f-tipo-curso','f-safra','f-mod','f-fin','f-prop','f-aprov','f-crit-se','f-curso','f-carteira','f-sit','f-acion','f-formando','f-trancamento'].forEach(id => {
     const el = document.getElementById(id);
+    if (!el) return;
     if (el.tagName === 'SELECT') el.value = ''; else el.value = '';
   });
   applyFilters();

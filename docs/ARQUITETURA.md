@@ -67,6 +67,15 @@ Decisão de 21/11/2026: as bases são importadas só na Central de Bases, e os s
 
 Dentro de cada sistema, o topo mostra sempre um selo com a base ativa (cor diferente para ímpar e par), para não misturar ciclos.
 
+## Carteiras por curso (19/12/2026)
+
+Cada curso fica com um atendente em todas as bases (Engajamento Ímpar, Par e Técnico e Renovação), porque o mesmo aluno passa pelas duas bases. A divisão fica em `nucleo/carteiras.js` (lista de cursos por e-mail do atendente) e não depende do servidor.
+
+- Engajamento (Painel) e Renovação (Alunos) ganharam o filtro **Carteira**: Todas as carteiras, Meus cursos, cada atendente e Cursos sem atendente.
+- Quem tem carteira abre já em "Meus cursos" (no Técnico, que não entrou na divisão, abre em todas). Admin e coordenação abrem em todas.
+- Exportação e disparo em lote seguem o filtro, então cada atendente exporta só os seus cursos.
+- Para mudar um curso de dono, mova o nome do curso para a lista de outra pessoa em `nucleo/carteiras.js`. Curso novo que não está em nenhuma lista aparece em "Cursos sem atendente".
+
 ## Frontend
 
 ```
