@@ -598,7 +598,7 @@ input[type=checkbox].row-cb,input[type=checkbox]#cb-all{width:15px;height:15px;c
   <script src="../../nucleo/config.js"></script>
   <script src="../../nucleo/api.js"></script>
   <script src="../../nucleo/situacao.js?v=1.9.0"></script>
-  <script src="../../nucleo/carteiras.js?v=1.13.0"></script>
+  <script src="../../nucleo/carteiras.js?v=1.13.1"></script>
   <script src="../../nucleo/wpp.js?v=1.10.0"></script>
   <script>
   /* Jornada do Aluno: login, avisos e sessão ficam na tela base */
@@ -3278,7 +3278,7 @@ function applyFilters() {
     if (fin !== '' && String(r.INADIMPLENTE) !== fin) return false;
     if (prop && r.PROPENSAO_EVASAO !== prop) return false;
     if (curso && (r.NOM_CURSO || '') !== curso) return false;
-    if (carteira && !Carteiras.passa(r.NOM_CURSO, carteira)) return false;
+    if (carteira && !Carteiras.passa(r.NOM_CURSO, carteira, ACTIVE_BASE)) return false;
     const rSit = r.NOM_SITUACAO_ALUNO || r.SITUACAO_ALUNO || '';
     if (!Situacao.passa(rSit, sit || 'ativos')) return false;
     // Filtro acionamento: considera apenas acionamentos da base ativa (semestre atual)

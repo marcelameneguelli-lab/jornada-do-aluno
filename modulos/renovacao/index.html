@@ -14,7 +14,7 @@
 <script src="../../nucleo/config.js"></script>
 <script src="../../nucleo/api.js"></script>
 <script src="../../nucleo/wpp.js?v=1.10.0"></script>
-<script src="../../nucleo/carteiras.js?v=1.13.0"></script>
+<script src="../../nucleo/carteiras.js?v=1.13.1"></script>
 <script>
 /* Jornada do Aluno: login, avisos e sessão ficam na tela base */
 window.App = (window.parent && window.parent !== window) ? window.parent.App : null;
@@ -2365,7 +2365,7 @@ function filtrar() {
       if(!match) return false;
     }
     if(f.curso      && a.curso      !== f.curso)      return false;
-    if(f.carteira   && window.Carteiras && !Carteiras.passa(a.curso, f.carteira)) return false;
+    if(f.carteira   && window.Carteiras && !Carteiras.passa(a.curso, f.carteira, Carteiras.semestreDoCiclo(S.periodo))) return false;
     if(f.modalidade && a.modalidade !== f.modalidade) return false;
     if(f.condicao   && a.condicao   !== f.condicao)   return false;
     if(f.tipoInad   && a.tipoInad   !== f.tipoInad)   return false;

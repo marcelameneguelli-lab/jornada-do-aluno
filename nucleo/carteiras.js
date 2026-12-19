@@ -4,6 +4,7 @@
  * e Renovação), porque o mesmo aluno passa pelas duas bases.
  * Divisão aprovada por Marcela em 19/12/2026 (bases de 19/12/2026, 2.846 alunos ativos).
  * Para mudar um curso de dono, mova o nome do curso para a lista de outra pessoa.
+ * O semestre par tem ajustes próprios na lista PAR, mais abaixo.
  * Curso que não está em nenhuma lista aparece como "Sem atendente" no filtro.
  */
 (function () {
@@ -117,10 +118,68 @@
     ] },
   ];
 
+  // Semestre par (Engajamento Par e Renovação de ciclo par, como 2026.4): divisão própria, aprovada em 19/12/2026,
+  // para o Par ficar proporcional entre os 4. Aqui ficam só os cursos que, no par, mudam de dono; o resto segue a lista acima.
+  const PAR = {
+    'angelica.lima@estacio.br': [
+      "AUTOMACAO INDUSTRIAL",
+      "DEFESA CIBERNETICA",
+      "DESIGN GRAFICO",
+      "FILOSOFIA - LICENCIATURA",
+      "GESTAO COMERCIAL",
+      "GESTAO DA QUALIDADE",
+      "GESTAO FINANCEIRA",
+      "HISTORIA - BACHARELADO",
+      "HISTORIA - LICENCIATURA",
+      "JOGOS DIGITAIS",
+      "LETRAS - ESPANHOL",
+      "LETRAS - LINGUA PORTUGUESA - BACHARELADO",
+      "MARKETING",
+      "PEDAGOGIA",
+      "PUBLICIDADE E PROPAGANDA",
+      "REDES DE COMPUTADORES",
+    ],
+    'larissa.miranda@estacio.br': [
+      "CIENCIA DA COMPUTACAO",
+      "DESIGN DE INTERIORES",
+      "EMPREENDEDORISMO",
+      "ENGENHARIA CIVIL",
+      "ENGENHARIA ELETRICA",
+      "GASTRONOMIA",
+      "GESTAO DA TECNOLOGIA DA INFORMACAO",
+      "GESTAO DE SEGURANCA PRIVADA",
+      "GESTAO PUBLICA",
+      "JORNALISMO",
+      "LETRAS - INGLES",
+      "LETRAS - LIBRAS - LINGUA PORTUGUESA",
+      "LETRAS - LINGUA PORTUGUESA - SEGUNDA LICENCIATURA",
+      "PROCESSOS GERENCIAIS",
+      "PRODUCAO AUDIOVISUAL",
+      "SOCIOLOGIA - LICENCIATURA",
+      "TECNOLOGIAS EDUCACIONAIS",
+      "TEOLOGIA - BACHARELADO",
+    ],
+    'alice.caravlho@estacio.br': [
+      "GESTAO DA PRODUCAO INDUSTRIAL",
+    ],
+    'yasmin.saviolo@estacio.br': [
+      "CIENCIAS ECONOMICAS",
+      "FARMACIA",
+      "SEGURANCA PUBLICA",
+    ],
+  };
+
   // nomes de curso vêm em caixa alta e sem acento na base; normaliza para comparar
   const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
   const DONO = {};
   CARTEIRAS.forEach((c) => c.cursos.forEach((curso) => { DONO[norm(curso)] = c; }));
+  const DONO_PAR = Object.assign({}, DONO);
+  Object.keys(PAR).forEach((email) => {
+    const c = CARTEIRAS.filter((x) => x.email === email)[0];
+    if (c) PAR[email].forEach((curso) => { DONO_PAR[norm(curso)] = c; });
+  });
+  // semestre: 'par' usa a divisão do par; qualquer outro valor ('impar', 'ct', vazio) usa a principal
+  const mapa = (semestre) => (semestre === 'par' ? DONO_PAR : DONO);
 
   function emailLogado() {
     try {
@@ -131,13 +190,15 @@
 
   window.Carteiras = {
     lista: CARTEIRAS,
-    donoDoCurso: (curso) => DONO[norm(curso)] || null,
+    donoDoCurso: (curso, semestre) => mapa(semestre)[norm(curso)] || null,
+    /* ciclo da Renovação (ex.: 2026.4) -> 'par' quando termina em número par, senão 'impar' */
+    semestreDoCiclo: (ciclo) => { const m = String(ciclo || '').match(/(\d)\s*$/); return m && Number(m[1]) % 2 === 0 ? 'par' : 'impar'; },
     deEmail: (email) => CARTEIRAS.filter((c) => c.email === String(email || '').toLowerCase())[0] || null,
     minha: () => window.Carteiras.deEmail(emailLogado()),
     /* valor do filtro: '' todas, 'meus' do usuário logado, 'sem' sem atendente, ou o e-mail de alguém */
-    passa(curso, valor) {
+    passa(curso, valor, semestre) {
       if (!valor) return true;
-      const d = DONO[norm(curso)];
+      const d = mapa(semestre)[norm(curso)];
       if (valor === 'sem') return !d;
       const alvo = valor === 'meus' ? emailLogado() : valor;
       return !!d && d.email === alvo;

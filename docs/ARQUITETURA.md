@@ -75,6 +75,7 @@ Cada curso fica com um atendente em todas as bases (Engajamento Ímpar, Par e T�
 - Quem tem carteira abre já em "Meus cursos" (no Técnico, que não entrou na divisão, abre em todas). Admin e coordenação abrem em todas.
 - Exportação e disparo em lote seguem o filtro, então cada atendente exporta só os seus cursos.
 - Para mudar um curso de dono, mova o nome do curso para a lista de outra pessoa em `nucleo/carteiras.js`. Curso novo que não está em nenhuma lista aparece em "Cursos sem atendente".
+- Semestre par (19/12/2026): o Engajamento Par e a Renovação de ciclo par (ex.: 2026.4) usam uma divisão própria, proporcional entre os 4 (cerca de 83 alunos cada, somando Par e Renovação pendente). Na lista `PAR` ficam só os cursos que mudam de dono no par; o resto segue a divisão principal. A Renovação descobre o semestre pelo final do ciclo (par ou ímpar).
 
 ## Frontend
 
